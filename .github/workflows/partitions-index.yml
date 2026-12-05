@@ -1,5 +1,3 @@
-# À placer dans le dépôt sous : .github/workflows/partitions-index.yml
-
 name: Index des partitions
 
 on:
@@ -24,28 +22,22 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
 
+      - name: Lister le dossier Partitions
+        run: ls -la Partitions
+
       - name: Générer Partitions/index.json
         run: |
-          python3 - <<'PY'
-          import json, os, urllib.parse
-
-          dossier = "Partitions"
-          fichiers = sorted(
-              f for f in os.listdir(dossier)
-              if f.lower().endswith(".pdf")
-          )
-          index = [
-              {"name": f, "file": dossier + "/" + urllib.parse.quote(f)}
-              for f in fichiers
-          ]
-          with open(os.path.join(dossier, "index.json"), "w", encoding="utf-8") as fh:
-              json.dump(index, fh, ensure_ascii=False, indent=2)
-              fh.write("\n")
-          print("Partitions/index.json :", len(index), "partition(s)")
-          PY
+          cd Partitions
+          fichiers=()
+          for f in *.pdf; do
+            [ -e "$f" ] || continue
+            fichiers+=("$f")
+          done
+          jq -n --args '$ARGS.positional | map({name: ., file: ("Partitions/" + (. | @uri))})' "${fichiers[@]}" > index.json
+          cat index.json
 
       - name: Valider le JSON
-        run: python3 -m json.tool Partitions/index.json > /dev/null
+        run: jq empty Partitions/index.json
 
       - name: Commiter si modifié
         run: |
