@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Récupérer le dépôt
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Générer Partitions/index.json
         run: |
@@ -54,5 +56,5 @@ jobs:
             echo "index.json inchangé, rien à commiter"
           else
             git commit -m "Mise à jour automatique de Partitions/index.json"
-            git push
+            git push origin HEAD:${{ github.ref_name }}
           fi
