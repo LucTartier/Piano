@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Partitions</title>
+<link rel="icon" href="favicon.ico">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  html, body {
+    margin: 0; height: 100%;
+    background: #0d0d0d; color: #eee;
+    overflow: hidden; overscroll-behavior: none;
+    font-family: system-ui, sans-serif;
+  }
+  :fullscreen { background: #000; }
+
+  #viewer {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    gap: 10px; padding: 4px;
+    touch-action: manipulation;
+    user-select: none; -webkit-user-select: none;
+  }
+  #viewer.scroll {
+    display: block; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: auto;
+  }
+  .page {
+    display: flex; align-items: center; justify-content: center;
+    flex: 0 1 auto; min-width: 0; min-height: 0;
+  }
+  .page canvas {
+    display: block; background: #fff;
+    box-shadow: 0 2px 16px rgba(0,0,0,.65);
+    max-width: 100%;
+  }
+  .spin {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 4px solid rgba(255,255,255,.2); border-top-color: #4a9eff;
+    animation: tourne 1s linear infinite;
+  }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+
+  #toolbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+    display: flex; align-items: center; gap: 6px;
+    padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top));
+    background: rgba(18,18,18,.55);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    transition: opacity .3s;
+  }
+  #toolbar.hidden { opacity: 0; pointer-events: none; }
+  #toolbar button {
+    background: rgba(255,255,255,.14); color: #eee;
+    border: none; border-radius: 8px;
+    font-size: 19px; line-height: 1;
+    padding: 8px 12px; cursor: pointer;
+  }
+  #toolbar button.active { background: #2f7fd1; }
+  #toolbar input[type=range] { width: 120px; accent-color: #4a9eff; }
+  #titre {
+    margin-left: auto; font-size: 13px; opacity: .85;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: 45vw;
+  }
+
+  .panel {
+    position: fixed; z-index: 60;
+    background: rgba(22,22,22,.92);
+    border: 1px solid #333; border-radius: 12px;
+    padding: 16px 18px; font-size: 14px;
+    box-shadow: 0 6px 30px rgba(0,0,0,.7);
+  }
+  .panel.hidden { display: none; }
+  #options {
+    top: 54px; right: 10px; width: min(360px, 92vw);
+  }
+  #options h2 { margin: 0 0 10px; font-size: 16px; }
+  #options label { display: block; margin: 8px 0; cursor: pointer; }
+  #options .keys { margin: 12px 0; }
+  #options .keys div { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  #options .keys input {
+    width: 110px; background: #111; color: #4a9eff;
+    border: 1px solid #444; border-radius: 6px;
+    padding: 5px 8px; text-align: center; cursor: pointer;
+  }
+  #options .hint { color: #999; font-size: 12px; margin: 10px 0; }
+  #options .row { display: flex; gap: 8px; margin-top: 10px; }
+  #options button {
+    background: #2f7fd1; color: #fff; border: none;
+    border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 13px;
+  }
+  #options button.neutre { background: #444; }
+
+  #menu {
+    inset: 0; border-radius: 0; overflow-y: auto;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 40px 12px;
+  }
+  #menu h2 { font-size: 20px; }
+  #menu ul { list-style: none; margin: 12px 0; padding: 0; width: min(560px, 94vw); }
+  #menu li {
+    background: rgba(255,255,255,.08); border-radius: 10px;
+    margin: 6px 0; padding: 13px 16px; font-size: 16px;
+    cursor: pointer; word-break: break-word;
+  }
+  #menu li:hover { background: rgba(255,255,255,.18); }
+
+  #msg {
+    position: fixed; inset: 0; z-index: 70;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.8); text-align: center;
+    padding: 24px; font-size: 16px; line-height: 1.6;
+  }
+  #msg.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <button id="btnMenu" title="Choisir une partition">&#9776;</button>
+  <button id="btnFull" title="Plein écran (F)">&#9974;</button>
+  <button id="btnPrev" title="Page précédente">&#9664;</button>
+  <button id="btnPlay" title="Lecture automatique">&#9654;</button>
+  <button id="btnNext" title="Page suivante">&#9654;&#65038;</button>
+  <input id="vitesse" type="range" min="1" max="10" value="5" title="Vitesse de défilement / tournage">
+  <button id="btnBook" title="Mode livre (2 pages en vis-à-vis)">&#128214;</button>
+  <button id="btnOpts" title="Options">&#9881;</button>
+  <span id="titre"></span>
+</div>
+
+<div id="options" class="panel hidden">
+  <h2>Options</h2>
+  <label><input type="checkbox" id="optBook"> Mode livre : première page seule, puis 2-3, 4-5… en vis-à-vis (mode paysage)</label>
+  <label><input type="checkbox" id="optScroll"> Défilement vertical automatique en mode portrait (au lieu de tourner les pages)</label>
+  <div class="keys">
+    <div><span>Page suivante&nbsp;:</span><input id="keyNext" readonly></div>
+    <div><span>Page précédente&nbsp;:</span><input id="keyPrev" readonly></div>
+    <div><span>Lecture / pause&nbsp;:</span><input id="keyPlay" readonly></div>
+  </div>
+  <p class="hint">
+    Cliquez sur un champ puis appuyez sur la touche souhaitée.<br>
+    La vitesse se règle avec le curseur de la barre du haut.<br>
+    «&nbsp;F&nbsp;» bascule le plein écran. Échap, un double clic ou un double tap réaffiche les commandes.<br>
+    Sur écran tactile&nbsp;: toucher à droite tourne la page en avant, à gauche en arrière.
+  </p>
+  <div class="row">
+    <button id="btnChoose">Choisir une partition</button>
+    <button id="btnCloseOpts" class="neutre">Fermer</button>
+  </div>
+</div>
+
+<div id="menu" class="panel hidden">
+  <h2>Choisir une partition</h2>
+  <ul id="liste"></ul>
+</div>
+
+<div id="msg" class="hidden"></div>
+
+<div id="viewer"></div>
+
+<script>
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const LS_CLE = 'partitions-viewer';
+const PDFJS_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+
+const state = {
+  entries: [],          // liste issue de index.json
+  doc: null,
+  numPages: 0,
+  name: '',
+  current: 0,           // première page de l'étalement affiché (0-based)
+  playing: false,
+  speed: 5,             // 1..10
+  bookMode: false,
+  scrollMode: false,    // défilement vertical en portrait
+  keys: { next: 'ArrowRight', prev: 'ArrowLeft', play: ' ' },
+  pageDims: [],         // dimensions de chaque page à l'échelle 1
+  boxes: new Map(),     // pageIndex -> boîte du contenu (fractions, marges détectées)
+  renderGen: 0,         // invalide les rendus obsolètes
+  optionsOpen: false,
+  captureKey: null,     // champ de capture de touche en cours
+};
+
+let turnTimer = null;
+let scrollRAF = null;
+let scrollObs = null;
+let pendingTap = null;
+let lastTap = 0, lastTapX = 0, lastTapY = 0;
+
+/* ---------- utilitaires ---------- */
+
+function isPortrait() { return window.innerHeight >= window.innerWidth; }
+function scrollActive() { return state.scrollMode && isPortrait(); }
+
+function showMsg(html) {
+  const m = $('msg');
+  m.innerHTML = '<div>' + html + '</div>';
+  m.classList.remove('hidden');
+}
+function hideMsg() { $('msg').classList.add('hidden'); }
+// un clic sur un message (erreur, consigne) le referme
+$('msg').addEventListener('click', () => {
+  if (!$('menu').classList.contains('hidden') || state.doc) hideMsg();
+});
+
+function loadSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LS_CLE) || '{}');
+    if (typeof s.speed === 'number') state.speed = s.speed;
+    if (typeof s.bookMode === 'boolean') state.bookMode = s.bookMode;
+    if (typeof s.scrollMode === 'boolean') state.scrollMode = s.scrollMode;
+    if (s.keys) state.keys = Object.assign(state.keys, s.keys);
+  } catch (e) { /* réglages illisibles : valeurs par défaut */ }
+}
+function saveSettings() {
+  localStorage.setItem(LS_CLE, JSON.stringify({
+    speed: state.speed, bookMode: state.bookMode,
+    scrollMode: state.scrollMode, keys: state.keys,
+  }));
+}
+
+function keyLabel(k) {
+  if (k === ' ') return 'Espace';
+  if (k === 'ArrowRight') return 'Flèche droite';
+  if (k === 'ArrowLeft') return 'Flèche gauche';
+  if (k === 'ArrowUp') return 'Flèche haut';
+  if (k === 'ArrowDown') return 'Flèche bas';
+  return k;
+}
+
+/* ---------- index.json et menu ---------- */
+
+async function loadIndex() {
+  const res = await fetch('Partitions/index.json', { cache: 'no-store' });
+  if (!res.ok) throw new Error('index.json : HTTP ' + res.status);
+  const data = await res.json();
+  const arr = Array.isArray(data) ? data : (data.files || []);
+  return arr.map((e) => {
+    if (typeof e === 'string') {
+      return { name: e, file: 'Partitions/' + encodeURIComponent(e) };
+    }
+    const name = e.name || e.title || e.file || e.url || '';
+    const file = e.file || e.url || ('Partitions/' + encodeURIComponent(name));
+    return { name, file };
+  });
+}
+
+function buildMenu(entries) {
+  const ul = $('liste');
+  ul.innerHTML = '';
+  for (const e of entries) {
+    const li = document.createElement('li');
+    li.textContent = e.name;
+    li.addEventListener('click', () => {
+      hideMenu();
+      location.hash = encodeURIComponent(e.name);
+      openPdf(e);
+    });
+    ul.appendChild(li);
+  }
+}
+function showMenu() { $('menu').classList.remove('hidden'); }
+function hideMenu() { $('menu').classList.add('hidden'); }
+
+/* ---------- ouverture d'un PDF ---------- */
+
+async function openPdf(entry) {
+  showMsg('Chargement de «&nbsp;' + entry.name + '&nbsp;»…');
+  state.name = entry.name;
+  state.current = 0;
+  state.boxes.clear();
+  state.pageDims = [];
+  try {
+    state.doc = await pdfjsLib.getDocument({ url: entry.file }).promise;
+    state.numPages = state.doc.numPages;
+    for (let i = 1; i <= state.numPages; i++) {
+      const p = await state.doc.getPage(i);
+      const v = p.getViewport({ scale: 1 });
+      state.pageDims.push({ w: v.width, h: v.height });
+    }
+    hideMsg();
+    renderView();
+  } catch (err) {
+    showMsg('Impossible de charger «&nbsp;' + entry.name + '&nbsp;».<br>' + err.message);
+  }
+}
+
+/* ---------- détection automatique des marges ---------- */
+
+function findBBox(canvas) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const W = canvas.width, H = canvas.height;
+  const d = ctx.getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  const SEUIL = 235;
+  for (let y = 0; y < H; y++) {
+    const ligne = y * W * 4;
+    for (let x = 0; x < W; x++) {
+      const i = ligne + x * 4;
+      if (d[i] < SEUIL || d[i + 1] < SEUIL || d[i + 2] < SEUIL) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < 0 || y1 < 0) return { x0: 0, y0: 0, x1: 1, y1: 1 };
+  return { x0: x0 / W, y0: y0 / H, x1: (x1 + 1) / W, y1: (y1 + 1) / H };
+}
+
+// Rendu d'une page SANS ses marges, ajustée dans (maxW x maxH) en pixels CSS.
+async function renderPageCanvas(pageIndex, maxW, maxH, gen) {
+  const page = await state.doc.getPage(pageIndex + 1);
+  const base = page.getViewport({ scale: 1 });
+
+  // 1) petit rendu d'analyse pour trouver le contenu (une fois par page)
+  if (!state.boxes.has(pageIndex)) {
+    const probeScale = Math.min(1, 160 / Math.max(base.width, base.height));
+    const pv = page.getViewport({ scale: probeScale });
+    const pc = document.createElement('canvas');
+    pc.width = Math.max(1, Math.ceil(pv.width));
+    pc.height = Math.max(1, Math.ceil(pv.height));
+    await page.render({
+      canvasContext: pc.getContext('2d', { willReadFrequently: true }),
+      viewport: pv,
+    }).promise;
+    if (gen !== state.renderGen) return null;
+    state.boxes.set(pageIndex, findBBox(pc));
+  }
+  const box = state.boxes.get(pageIndex);
+  const cw = base.width * (box.x1 - box.x0);   // largeur du contenu (unités PDF)
+  const ch = base.height * (box.y1 - box.y0);
+
+  // 2) rendu final à la bonne échelle, puis recadrage
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const k = Math.min(maxW / cw, maxH / ch);
+  const scale = k * dpr;
+  const vw = page.getViewport({ scale });
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil(vw.width));
+  c.height = Math.max(1, Math.ceil(vw.height));
+  await page.render({ canvasContext: c.getContext('2d'), viewport: vw }).promise;
+  if (gen !== state.renderGen) return null;
+
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, Math.round(cw * scale));
+  out.height = Math.max(1, Math.round(ch * scale));
+  out.getContext('2d').drawImage(
+    c,
+    box.x0 * c.width, box.y0 * c.height,
+    (box.x1 - box.x0) * c.width, (box.y1 - box.y0) * c.height,
+    0, 0, out.width, out.height
+  );
+  out.style.width = Math.round(cw * k) + 'px';
+  out.style.height = Math.round(ch * k) + 'px';
+  return out;
+}
+
+/* ---------- étalements (pages affichées ensemble) ---------- */
+
+function spreadStarts() {
+  const s = [];
+  if (isPortrait()) {
+    for (let i = 0; i < state.numPages; i++) s.push(i);
+  } else if (!state.bookMode) {
+    for (let i = 0; i < state.numPages; i += 2) s.push(i);
+  } else {
+    s.push(0);
+    for (let i = 1; i < state.numPages; i += 2) s.push(i);
+  }
+  return s;
+}
+
+function normalizeCurrent() {
+  const starts = spreadStarts();
+  let best = starts[0] || 0;
+  for (const s of starts) {
+    if (s <= state.current) best = s; else break;
+  }
+  state.current = best;
+}
+
+function next() {
+  const starts = spreadStarts();
+  for (const s of starts) {
+    if (s > state.current) { state.current = s; return true; }
+  }
+  return false;
+}
+
+function prev() {
+  const starts = spreadStarts();
+  let best = -1;
+  for (let i = 0; i < starts.length; i++) {
+    if (starts[i] < state.current) best = i;
+  }
+  if (best < 0) return false;
+  state.current = starts[best];
+  return true;
+}
+
+function userNext() { if (next()) { hideToolbar(); renderView(); } }
+function userPrev() { if (prev()) { hideToolbar(); renderView(); } }
+
+/* ---------- rendu des vues ---------- */
+
+async function renderView() {
+  const gen = ++state.renderGen;
+  if (!state.doc) return;
+  if (scrollActive()) return buildScrollView(gen);
+  return buildPagedView(gen);
+}
+
+async function buildPagedView(gen) {
+  if (scrollObs) { scrollObs.disconnect(); scrollObs = null; }
+  const viewer = $('viewer');
+  viewer.classList.remove('scroll');
+  viewer.innerHTML = '';
+  viewer.scrollTop = 0;
+  normalizeCurrent();
+
+  const deux = !isPortrait() && (state.current > 0 || !state.bookMode) && state.current + 1 < state.numPages;
+  const pages = deux ? [state.current, state.current + 1] : [state.current];
+  const maxW = deux ? (window.innerWidth - 28) / 2 : window.innerWidth - 16;
+  const maxH = window.innerHeight - 16;
+
+  const titre = state.name + ' · ' + (state.current + 1) + (deux ? '–' + (state.current + 2) : '') + ' / ' + state.numPages;
+  $('titre').textContent = titre;
+
+  for (const p of pages) {
+    const div = document.createElement('div');
+    div.className = 'page';
+    div.appendChild(Object.assign(document.createElement('div'), { className: 'spin' }));
+    viewer.appendChild(div);
+    try {
+      const canvas = await renderPageCanvas(p, maxW, maxH, gen);
+      if (!canvas || gen !== state.renderGen) return;
+      div.innerHTML = '';
+      div.appendChild(canvas);
+    } catch (err) {
+      if (gen === state.renderGen) div.innerHTML = '<div>Erreur de rendu</div>';
+    }
+  }
+}
+
+async function buildScrollView(gen) {
+  const viewer = $('viewer');
+  viewer.classList.add('scroll');
+  viewer.innerHTML = '';
+  viewer.scrollTop = 0;
+  $('titre').textContent = state.name + ' · ' + state.numPages + ' pages (défilement)';
+
+  const fitW = Math.min(window.innerWidth - 12, 1600);
+
+  if (scrollObs) scrollObs.disconnect();
+  scrollObs = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (en.isIntersecting && !en.target.dataset.done && !en.target.dataset.busy) {
+        renderScrollPage(en.target, gen);
+      }
+    }
+  }, { root: viewer, rootMargin: '150% 0px' });
+
+  for (let i = 0; i < state.numPages; i++) {
+    const d = state.pageDims[i];
+    const wrap = document.createElement('div');
+    wrap.className = 'page';
+    wrap.dataset.index = i;
+    wrap.style.width = Math.round(fitW) + 'px';
+    wrap.style.height = Math.round(fitW * d.h / d.w) + 'px';
+    viewer.appendChild(wrap);
+    scrollObs.observe(wrap);
+  }
+}
+
+async function renderScrollPage(wrap, gen) {
+  wrap.dataset.busy = '1';
+  const i = parseInt(wrap.dataset.index, 10);
+  try {
+    const canvas = await renderPageCanvas(i, Math.min(window.innerWidth - 12, 1600), window.innerHeight * 4, gen);
+    if (!canvas || gen !== state.renderGen) { delete wrap.dataset.busy; return; }
+    wrap.innerHTML = '';
+    wrap.appendChild(canvas);
+    wrap.style.width = canvas.style.width;
+    wrap.style.height = canvas.style.height;
+    wrap.dataset.done = '1';
+    wrap.dataset.h = canvas.style.height;
+  } catch (err) {
+    delete wrap.dataset.done;
+  }
+  delete wrap.dataset.busy;
+}
+
+// Libère la mémoire : retire les pages trop loin de la position courante
+let pruneTimer = null;
+function pruneScroll() {
+  if (!scrollActive() || !scrollObs) return;
+  const viewer = $('viewer');
+  const vh = window.innerHeight;
+  for (const wrap of viewer.children) {
+    if (!wrap.dataset.done) continue;
+    const r = wrap.getBoundingClientRect();
+    const loin = r.bottom < -3 * vh || r.top > window.innerHeight + 3 * vh;
+    if (loin) {
+      wrap.innerHTML = '';
+      delete wrap.dataset.done;
+      wrap.style.height = wrap.dataset.h || wrap.style.height;
+      scrollObs.observe(wrap);
+    }
+  }
+}
+
+/* ---------- barre d'outils : visibilité ---------- */
+
+function hideToolbar() {
+  if (scrollActive() || state.optionsOpen) return;
+  $('toolbar').classList.add('hidden');
+}
+function showToolbar() { $('toolbar').classList.remove('hidden'); }
+
+/* ---------- lecture automatique ---------- */
+
+function setPlaying(v) {
+  state.playing = v;
+  $('btnPlay').textContent = v ? '⏸' : '⏵';
+  $('btnPlay').classList.toggle('active', v);
+}
+
+function togglePlay() {
+  if (!state.doc) return;
+  setPlaying(!state.playing);
+  if (!state.playing) return;
+  if (scrollActive()) startAutoScroll();
+  else scheduleTurn();
+}
+
+function turnDelay() { return Math.max(500, (11 - state.speed) * 1000); }
+
+function scheduleTurn() {
+  clearTimeout(turnTimer);
+  turnTimer = setTimeout(() => {
+    if (!state.playing || scrollActive()) return;
+    if (!next()) { setPlaying(false); return; }   // fin du document
+    hideToolbar();
+    renderView();
+    if (state.playing) scheduleTurn();
+  }, turnDelay());
+}
+
+function scrollSpeed() { return state.speed * 45; }  // pixels par seconde
+
+function startAutoScroll() {
+  cancelAnimationFrame(scrollRAF);
+  let last = performance.now();
+  const step = (t) => {
+    if (!state.playing || !scrollActive()) return;
+    const viewer = $('viewer');
+    const dt = Math.min(0.1, (t - last) / 1000);
+    last = t;
+    viewer.scrollTop += scrollSpeed() * dt;
+    if (viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 2) {
+      setPlaying(false);  // bas de la partition atteint
+      return;
+    }
+    scrollRAF = requestAnimationFrame(step);
+  };
+  scrollRAF = requestAnimationFrame(step);
+}
+
+/* ---------- plein écran ---------- */
+
+function toggleFullscreen() {
+  const doc = document;
+  if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+    const el = doc.documentElement;
+    const p = el.requestFullscreen ? el.requestFullscreen() : Promise.reject();
+    if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    p.catch(() => showMsg('Le plein écran a été refusé par le navigateur.'));
+  } else if (doc.exitFullscreen) {
+    doc.exitFullscreen();
+  } else if (doc.webkitExitFullscreen) {
+    doc.webkitExitFullscreen();
+  }
+}
+
+/* ---------- options ---------- */
+
+function openOptions() {
+  state.optionsOpen = true;
+  $('options').classList.remove('hidden');
+}
+function closeOptions() {
+  state.optionsOpen = false;
+  $('options').classList.add('hidden');
+  if (state.captureKey) { state.captureKey.el.blur(); state.captureKey = null; }
+}
+
+function bindKeyInput(id, prop) {
+  const el = $(id);
+  el.value = keyLabel(state.keys[prop]);
+  el.addEventListener('click', () => {
+    state.captureKey = { el, prop };
+    el.value = '…';
+  });
+}
+
+function refreshKeyInputs() {
+  $('keyNext').value = keyLabel(state.keys.next);
+  $('keyPrev').value = keyLabel(state.keys.prev);
+  $('keyPlay').value = keyLabel(state.keys.play);
+}
+
+/* ---------- interactions tactiles et souris ---------- */
+
+function bindViewerTaps() {
+  const viewer = $('viewer');
+  viewer.addEventListener('pointerup', (e) => {
+    if (!state.doc) return;
+    if (e.target.closest('#toolbar, #options, #menu, #msg')) return;
+
+    const now = performance.now();
+    const estDouble = (now - lastTap) < 350
+      && Math.abs(e.clientX - lastTapX) < 60
+      && Math.abs(e.clientY - lastTapY) < 60;
+    lastTap = now; lastTapX = e.clientX; lastTapY = e.clientY;
+
+    if (estDouble) {
+      clearTimeout(pendingTap);
+      pendingTap = null;
+      // double tap / double clic : affiche ou cache les commandes
+      if ($('toolbar').classList.contains('hidden')) showToolbar();
+      else if (!scrollActive()) hideToolbar();
+      return;
+    }
+
+    if (scrollActive()) return; // en défilement vertical, le tap ne tourne pas la page
+
+    clearTimeout(pendingTap);
+    const frac = e.clientX / window.innerWidth;
+    if (frac < 0.35) {
+      pendingTap = setTimeout(() => userPrev(), 280);
+    } else if (frac > 0.65) {
+      pendingTap = setTimeout(() => userNext(), 280);
+    }
+  });
+}
+
+/* ---------- clavier ---------- */
+
+function matchKey(e, k) {
+  return e.key === k || (e.key.length === 1 && e.key.toLowerCase() === String(k).toLowerCase());
+}
+
+function bindKeyboard() {
+  window.addEventListener('keydown', (e) => {
+    // capture d'une touche dans les options
+    if (state.captureKey) {
+      e.preventDefault();
+      if (e.key !== 'Escape') {
+        state.keys[state.captureKey.prop] = e.key;
+        saveSettings();
+      }
+      refreshKeyInputs();
+      state.captureKey.el.blur();
+      state.captureKey = null;
+      return;
+    }
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+    if (e.key === 'Escape') {
+      if (state.optionsOpen) closeOptions();
+      else if (!$('menu').classList.contains('hidden')) hideMenu();
+      else showToolbar();
+      return;
+    }
+    if (e.key === 'f' || e.key === 'F') { toggleFullscreen(); return; }
+    if (!state.doc) return;
+
+    if (matchKey(e, state.keys.next)) { e.preventDefault(); userNext(); }
+    else if (matchKey(e, state.keys.prev)) { e.preventDefault(); userPrev(); }
+    else if (matchKey(e, state.keys.play)) { e.preventDefault(); togglePlay(); }
+  });
+}
+
+/* ---------- interface ---------- */
+
+function bindUI() {
+  $('btnMenu').addEventListener('click', showMenu);
+  $('btnFull').addEventListener('click', toggleFullscreen);
+  $('btnNext').addEventListener('click', userNext);
+  $('btnPrev').addEventListener('click', userPrev);
+  $('btnPlay').addEventListener('click', togglePlay);
+  $('btnBook').addEventListener('click', () => {
+    state.bookMode = !state.bookMode;
+    $('btnBook').classList.toggle('active', state.bookMode);
+    $('optBook').checked = state.bookMode;
+    saveSettings();
+    setPlaying(false);
+    renderView();
+  });
+  $('btnOpts').addEventListener('click', () => {
+    if (state.optionsOpen) closeOptions(); else openOptions();
+  });
+  $('btnCloseOpts').addEventListener('click', closeOptions);
+  $('btnChoose').addEventListener('click', () => { closeOptions(); showMenu(); });
+
+  $('vitesse').value = state.speed;
+  $('vitesse').addEventListener('input', (e) => {
+    state.speed = parseInt(e.target.value, 10);
+    saveSettings();
+    if (state.playing && !scrollActive()) scheduleTurn(); // applique la nouvelle vitesse
+  });
+
+  $('optBook').checked = state.bookMode;
+  $('optBook').addEventListener('change', (e) => {
+    state.bookMode = e.target.checked;
+    $('btnBook').classList.toggle('active', state.bookMode);
+    saveSettings();
+    setPlaying(false);
+    renderView();
+  });
+  $('optScroll').checked = state.scrollMode;
+  $('optScroll').addEventListener('change', (e) => {
+    state.scrollMode = e.target.checked;
+    saveSettings();
+    setPlaying(false);
+    renderView();
+  });
+
+  bindKeyInput('keyNext', 'next');
+  bindKeyInput('keyPrev', 'prev');
+  bindKeyInput('keyPlay', 'play');
+  refreshKeyInputs();
+  $('btnBook').classList.toggle('active', state.bookMode);
+
+  bindViewerTaps();
+  bindKeyboard();
+
+  // Échap via la touche Échap du clavier virtuel Android (bouton retour géré par le navigateur)
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      setPlaying(false);
+      renderView();
+    }, 250);
+  });
+  window.addEventListener('orientationchange', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      setPlaying(false);
+      renderView();
+    }, 350);
+  });
+
+  let lastPrune = 0;
+  $('viewer').addEventListener('scroll', () => {
+    const t = Date.now();
+    if (t - lastPrune > 600) { lastPrune = t; pruneScroll(); }
+  }, { passive: true });
+
+  window.addEventListener('hashchange', () => {
+    const nom = decodeURIComponent(location.hash.slice(1));
+    const e = state.entries.find((x) => x.name === nom);
+    if (e && e.name !== state.name) openPdf(e);
+  });
+}
+
+/* ---------- démarrage ---------- */
+
+async function init() {
+  loadSettings();
+  bindUI();
+  if (!window.pdfjsLib) {
+    showMsg('Impossible de charger pdf.js.<br>Vérifiez la connexion internet puis rechargez la page.');
+    return;
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.js';
+
+  try {
+    state.entries = await loadIndex();
+  } catch (err) {
+    showMsg(
+      'Partitions/index.json est introuvable ou illisible.<br>' +
+      'Ajoutez des PDF dans le dossier Partitions&nbsp;: la GitHub Action ' +
+      'génère automatiquement index.json (ou créez-le à la main, voir le README).<br>' +
+      '<em>Détail&nbsp;: ' + err.message + '</em>'
+    );
+    return;
+  }
+  if (!state.entries.length) {
+    showMsg('Aucun PDF trouvé dans le dossier Partitions.<br>' +
+      'Ajoutez des fichiers PDF&nbsp;: index.json sera régénéré automatiquement au prochain push.');
+    return;
+  }
+  buildMenu(state.entries);
+
+  const nom = decodeURIComponent(location.hash.slice(1));
+  const e = state.entries.find((x) => x.name === nom);
+  if (e) openPdf(e); else showMenu();
+}
+
+init();
+</script>
+</body>
+</html>
