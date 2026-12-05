@@ -2,811 +2,994 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Partitions</title>
-<link rel="icon" href="favicon.ico">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0e1420">
+<title>Partitions de piano</title>
 <style>
-  html, body {
-    margin: 0; height: 100%;
-    background: #0d0d0d; color: #eee;
-    overflow: hidden; overscroll-behavior: none;
-    font-family: system-ui, sans-serif;
-  }
-  :fullscreen { background: #000; }
+:root{
+  --bg:#0e1420; --bar:#172033; --panel:#1b2640; --line:#2c3a57;
+  --fg:#e9edf5; --mut:#93a0b8; --acc:#e3c07a; --acc-fg:#1d1605;
+  --top:0px; --barh:56px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);overflow:hidden;overscroll-behavior:none;
+  font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;background:#26324f;border:1px solid var(--line);border-radius:10px;
+  padding:.45rem .8rem;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;cursor:pointer}
+button:hover{background:#2f3d60}
+button:active{background:#3a4a72}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.primary{background:var(--acc);color:var(--acc-fg);border-color:var(--acc);font-weight:600}
+button.primary:hover{background:#edd08f}
+svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
-  #viewer {
-    position: fixed; inset: 0;
-    display: flex; align-items: center; justify-content: center;
-    gap: 10px; padding: 4px;
-    touch-action: manipulation;
-    user-select: none; -webkit-user-select: none;
-  }
-  #viewer.scroll {
-    display: block; overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    scroll-behavior: auto;
-  }
-  .page {
-    display: flex; align-items: center; justify-content: center;
-    flex: 0 1 auto; min-width: 0; min-height: 0;
-  }
-  .page canvas {
-    display: block; background: #fff;
-    box-shadow: 0 2px 16px rgba(0,0,0,.65);
-    max-width: 100%;
-  }
-  .spin {
-    width: 34px; height: 34px; border-radius: 50%;
-    border: 4px solid rgba(255,255,255,.2); border-top-color: #4a9eff;
-    animation: tourne 1s linear infinite;
-  }
-  @keyframes tourne { to { transform: rotate(360deg); } }
+/* ---------- Barre de commandes ---------- */
+#bar{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem;
+  padding:.35rem .6rem;padding-top:calc(.35rem + env(safe-area-inset-top,0px));
+  background:rgba(23,32,51,.98);border-bottom:1px solid var(--line);
+  transition:transform .18s ease,opacity .18s ease}
+#bar.hide{transform:translateY(-100%);opacity:0;pointer-events:none}
+body.scroll #bar{background:rgba(23,32,51,.5);border-bottom-color:transparent;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+body.scroll #bar button{background:rgba(38,50,79,.65)}
+body.scroll #bar button.primary{background:rgba(227,192,122,.85)}
+#bar .grp{display:flex;align-items:center;gap:.35rem}
+#bar .grow{flex:1 1 8rem;min-width:0}
+#title{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pageLbl{min-width:5.5rem;text-align:center;font-variant-numeric:tabular-nums;color:var(--mut)}
+.speed{display:flex;align-items:center;gap:.5rem;color:var(--mut);font-size:.9rem}
+.speed input{width:min(14rem,28vw);min-width:6rem;accent-color:var(--acc)}
+#speedLbl{min-width:7.5rem;color:var(--fg);font-variant-numeric:tabular-nums}
 
-  #toolbar {
-    position: fixed; top: 0; left: 0; right: 0; z-index: 50;
-    display: flex; align-items: center; gap: 6px;
-    padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top));
-    background: rgba(18,18,18,.55);
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-    transition: opacity .3s;
-  }
-  #toolbar.hidden { opacity: 0; pointer-events: none; }
-  #toolbar button {
-    background: rgba(255,255,255,.14); color: #eee;
-    border: none; border-radius: 8px;
-    font-size: 19px; line-height: 1;
-    padding: 8px 12px; cursor: pointer;
-  }
-  #toolbar button.active { background: #2f7fd1; }
-  #toolbar input[type=range] { width: 120px; accent-color: #4a9eff; }
-  #titre {
-    margin-left: auto; font-size: 13px; opacity: .85;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    max-width: 45vw;
-  }
+/* ---------- Zone des pages ---------- */
+#stage{position:fixed;left:0;right:0;bottom:0;top:var(--top);display:flex;align-items:center;justify-content:center;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overflow:hidden}
+body.scroll #stage{top:0;touch-action:auto}
+#pages{display:flex;gap:2px;align-items:center;justify-content:center}
+#pages canvas{display:block;background:#fff}
+#scroller{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;touch-action:pan-y;padding-top:var(--barh)}
+#scroller::-webkit-scrollbar{display:none}
+.sp{position:relative;background:#fff;margin:0 auto 6px}
+.sp canvas{position:absolute;left:0;top:0;display:block}
+#progress{position:fixed;left:0;bottom:0;height:3px;width:0;background:var(--acc);opacity:.75;z-index:15;pointer-events:none}
 
-  .panel {
-    position: fixed; z-index: 60;
-    background: rgba(22,22,22,.92);
-    border: 1px solid #333; border-radius: 12px;
-    padding: 16px 18px; font-size: 14px;
-    box-shadow: 0 6px 30px rgba(0,0,0,.7);
-  }
-  .panel.hidden { display: none; }
-  #options {
-    top: 54px; right: 10px; width: min(360px, 92vw);
-  }
-  #options h2 { margin: 0 0 10px; font-size: 16px; }
-  #options label { display: block; margin: 8px 0; cursor: pointer; }
-  #options .keys { margin: 12px 0; }
-  #options .keys div { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
-  #options .keys input {
-    width: 110px; background: #111; color: #4a9eff;
-    border: 1px solid #444; border-radius: 6px;
-    padding: 5px 8px; text-align: center; cursor: pointer;
-  }
-  #options .hint { color: #999; font-size: 12px; margin: 10px 0; }
-  #options .row { display: flex; gap: 8px; margin-top: 10px; }
-  #options button {
-    background: #2f7fd1; color: #fff; border: none;
-    border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 13px;
-  }
-  #options button.neutre { background: #444; }
+/* ---------- Accueil ---------- */
+#home{position:fixed;inset:0;overflow-y:auto;padding:max(1.5rem,env(safe-area-inset-top)) 1.25rem 2rem}
+.home-in{max-width:46rem;margin:0 auto}
+#home h1{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-weight:600;font-size:clamp(2rem,6vw,3rem);margin:.5rem 0 .25rem;letter-spacing:.01em}
+#home .sub{color:var(--mut);margin:0 0 1.25rem}
+#filter{width:100%;padding:.7rem .9rem;font:inherit;color:var(--fg);background:#121a2b;border:1px solid var(--line);border-radius:10px;margin-bottom:.75rem}
+#list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+#list li{border-bottom:1px solid var(--line)}
+#list button.item{width:100%;justify-content:space-between;text-align:left;background:transparent;border:0;border-radius:0;padding:.85rem .4rem;min-height:56px}
+#list button.item:hover{background:#17213a}
+#list .t{font-size:1.1rem}
+#list .m{color:var(--mut);font-size:.85rem;white-space:nowrap;margin-left:1rem}
+#homeMsg{color:var(--mut);margin:1rem 0}
+#homeMsg.err{color:#ffb4a8}
+.home-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.5rem}
+.home-actions input[type=file]{display:none}
 
-  #menu {
-    inset: 0; border-radius: 0; overflow-y: auto;
-    display: flex; flex-direction: column; align-items: center;
-    padding: 40px 12px;
-  }
-  #menu h2 { font-size: 20px; }
-  #menu ul { list-style: none; margin: 12px 0; padding: 0; width: min(560px, 94vw); }
-  #menu li {
-    background: rgba(255,255,255,.08); border-radius: 10px;
-    margin: 6px 0; padding: 13px 16px; font-size: 16px;
-    cursor: pointer; word-break: break-word;
-  }
-  #menu li:hover { background: rgba(255,255,255,.18); }
+/* ---------- États ---------- */
+body.home #stage,body.home #bar,body.home #progress{display:none}
+body:not(.home) #home{display:none}
+#loading{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;background:rgba(14,20,32,.94);text-align:center;padding:1rem}
+#loadBar{width:min(20rem,70vw);height:6px;background:#26324f;border-radius:3px;overflow:hidden}
+#loadBar i{display:block;height:100%;width:0;background:var(--acc);transition:width .15s}
+#toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);z-index:50;background:rgba(14,20,32,.92);border:1px solid var(--line);
+  padding:.55rem 1rem;border-radius:999px;pointer-events:none;opacity:0;transition:opacity .2s;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
 
-  #msg {
-    position: fixed; inset: 0; z-index: 70;
-    display: flex; align-items: center; justify-content: center;
-    background: rgba(0,0,0,.8); text-align: center;
-    padding: 24px; font-size: 16px; line-height: 1.6;
-  }
-  #msg.hidden { display: none; }
+/* ---------- Options ---------- */
+#opt{position:fixed;inset:0;z-index:60;background:rgba(6,9,16,.78);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:1rem}
+#opt .panel{width:min(40rem,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:1rem 1.25rem 1.25rem;margin:auto}
+#opt .phead{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.5rem}
+#opt h2{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-size:1.5rem;margin:0;font-weight:600}
+#opt fieldset{border:0;border-top:1px solid var(--line);margin:.9rem 0 0;padding:.75rem 0 0}
+#opt legend{padding:0 .5rem 0 0;font-weight:600;color:var(--acc)}
+.chk{display:flex;gap:.75rem;align-items:flex-start;padding:.45rem 0;cursor:pointer}
+.chk input{width:1.3rem;height:1.3rem;margin-top:.15rem;accent-color:var(--acc);flex:none}
+.chk small,.note{display:block;color:var(--mut);font-size:.85rem}
+.note{margin:.6rem 0 0}
+.rng{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.45rem 0}
+.rng input{flex:1 1 10rem;accent-color:var(--acc)}
+.krow{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.3rem 0}
+.krow button{min-width:10.5rem;font-variant-numeric:tabular-nums}
+.krow button.wait{background:var(--acc);color:var(--acc-fg)}
+.btns{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
+
+@media (max-width:640px){
+  #bar .lbl{display:none}
+  .speed input{width:34vw}
+  #title{flex-basis:100%;order:9}
+}
+@media (prefers-reduced-motion:reduce){#bar,#toast,#loadBar i{transition:none}}
 </style>
 </head>
-<body>
+<body class="home">
 
-<div id="toolbar">
-  <button id="btnMenu" title="Choisir une partition">&#9776;</button>
-  <button id="btnFull" title="Plein écran (F)">&#9974;</button>
-  <button id="btnPrev" title="Page précédente">&#9664;</button>
-  <button id="btnPlay" title="Lecture automatique">&#9654;</button>
-  <button id="btnNext" title="Page suivante">&#9654;&#65038;</button>
-  <input id="vitesse" type="range" min="1" max="10" value="5" title="Vitesse de défilement / tournage">
-  <button id="btnBook" title="Mode livre (2 pages en vis-à-vis)">&#128214;</button>
-  <button id="btnOpts" title="Options">&#9881;</button>
-  <span id="titre"></span>
-</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-first" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M18 5l-9 7 9 7z"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.2"/></symbol>
+  <symbol id="i-fs" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-fsx" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+  <symbol id="i-opt" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></symbol>
+</svg>
 
-<div id="options" class="panel hidden">
-  <h2>Options</h2>
-  <label><input type="checkbox" id="optBook"> Mode livre : première page seule, puis 2-3, 4-5… en vis-à-vis (mode paysage)</label>
-  <label><input type="checkbox" id="optScroll"> Défilement vertical automatique en mode portrait (au lieu de tourner les pages)</label>
-  <div class="keys">
-    <div><span>Page suivante&nbsp;:</span><input id="keyNext" readonly></div>
-    <div><span>Page précédente&nbsp;:</span><input id="keyPrev" readonly></div>
-    <div><span>Lecture / pause&nbsp;:</span><input id="keyPlay" readonly></div>
+<!-- Accueil : liste des partitions -->
+<section id="home" aria-label="Choix de la partition">
+  <div class="home-in">
+    <h1>Partitions</h1>
+    <p class="sub">Choisissez une partition pour l’afficher sur le pupitre.</p>
+    <input id="filter" type="search" placeholder="Rechercher une partition…" autocomplete="off" aria-label="Rechercher une partition" hidden>
+    <ul id="list"></ul>
+    <p id="homeMsg">Chargement de la liste…</p>
+    <div class="home-actions">
+      <button type="button" id="hFile">Ouvrir un PDF de cet appareil…</button>
+      <input id="filePick" type="file" accept="application/pdf,.pdf">
+      <button type="button" id="hOpt"><svg class="i"><use href="#i-opt"/></svg>Options</button>
+    </div>
   </div>
-  <p class="hint">
-    Cliquez sur un champ puis appuyez sur la touche souhaitée.<br>
-    La vitesse se règle avec le curseur de la barre du haut.<br>
-    «&nbsp;F&nbsp;» bascule le plein écran. Échap, un double clic ou un double tap réaffiche les commandes.<br>
-    Sur écran tactile&nbsp;: toucher à droite tourne la page en avant, à gauche en arrière.
-  </p>
-  <div class="row">
-    <button id="btnChoose">Choisir une partition</button>
-    <button id="btnCloseOpts" class="neutre">Fermer</button>
+</section>
+
+<!-- Barre de commandes -->
+<header id="bar" role="toolbar" aria-label="Commandes">
+  <button type="button" id="bLib" title="Choisir une autre partition"><svg class="i"><use href="#i-list"/></svg><span class="lbl">Partitions</span></button>
+  <span id="title" class="grow"></span>
+  <div class="grp">
+    <button type="button" id="bFirst"><svg class="i"><use href="#i-first"/></svg></button>
+    <button type="button" id="bPrev"><svg class="i"><use href="#i-prev"/></svg></button>
+    <button type="button" id="bPlay" class="primary"><svg class="i"><use id="playUse" href="#i-play"/></svg></button>
+    <button type="button" id="bNext"><svg class="i"><use href="#i-next"/></svg></button>
+    <span id="pageLbl" aria-live="polite"></span>
+  </div>
+  <label class="speed">Vitesse
+    <input type="range" id="speed" min="1" max="20" step="1">
+    <span id="speedLbl"></span>
+  </label>
+  <div class="grp">
+    <button type="button" id="bFs"><svg class="i"><use id="fsUse" href="#i-fs"/></svg></button>
+    <button type="button" id="bOpt" title="Options"><svg class="i"><use href="#i-opt"/></svg></button>
+  </div>
+</header>
+
+<!-- Pages -->
+<main id="stage" aria-label="Partition">
+  <div id="pages"></div>
+  <div id="scroller" hidden></div>
+</main>
+<div id="progress"></div>
+
+<!-- Chargement -->
+<div id="loading" hidden role="status" aria-live="polite">
+  <div id="loadTxt">Chargement…</div>
+  <div id="loadBar"><i></i></div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- Options -->
+<div id="opt" hidden role="dialog" aria-modal="true" aria-labelledby="optTitle">
+  <div class="panel">
+    <div class="phead"><h2 id="optTitle">Options</h2><button type="button" id="optClose" class="primary">Fermer</button></div>
+
+    <fieldset>
+      <legend>Affichage</legend>
+      <label class="chk"><input type="checkbox" id="oBook">
+        <span>Mode livre (en paysage)<small>La première page reste seule, puis les pages 2 et 3, 4 et 5… sont placées en vis-à-vis, comme dans la partition imprimée.</small></span></label>
+      <label class="chk"><input type="checkbox" id="oScroll">
+        <span>Défilement vertical (en portrait)<small>Au lieu de tourner les pages, la partition défile en continu à la vitesse du curseur. Les commandes restent alors affichées en haut, en semi-transparence.</small></span></label>
+      <label class="chk"><input type="checkbox" id="oCrop">
+        <span>Supprimer les marges automatiquement<small>Les marges sont mesurées séparément pour les pages paires (gauche) et impaires (droite).</small></span></label>
+      <label class="rng"><span>Marge conservée autour de la musique</span>
+        <input type="range" id="oSafety" min="0" max="4" step="0.1"><output id="oSafetyV"></output></label>
+      <div class="btns"><button type="button" id="oRescan">Recalculer les marges de cette partition</button></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Touches du clavier</legend>
+      <div id="keyRows"></div>
+      <div class="btns"><button type="button" id="keysReset">Rétablir les touches par défaut</button></div>
+      <p class="note">Pour changer une touche, cliquez sur son bouton puis appuyez sur la nouvelle touche (Échap annule). Les flèches gauche et droite tournent aussi les pages.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Commandes masquées</legend>
+      <p class="note" style="margin-top:0">Les commandes du haut disparaissent dès qu’on tourne une page. Pour les faire revenir : touche Échap sur PC, double clic ou double toucher sur écran tactile. En défilement vertical, elles restent affichées.</p>
+      <p class="note">Écran tactile : toucher le côté droit tourne la page en avant, le côté gauche revient en arrière.</p>
+      <p class="note">Sur PC, le bouton « plein écran » utilise le mode plein écran du navigateur, que la touche Échap quitte aussitôt (les commandes réapparaissent alors). Pour garder le plein écran et utiliser Échap, appuyez plutôt sur F11.</p>
+    </fieldset>
   </div>
 </div>
-
-<div id="menu" class="panel hidden">
-  <h2>Choisir une partition</h2>
-  <ul id="liste"></ul>
-</div>
-
-<div id="msg" class="hidden"></div>
-
-<div id="viewer"></div>
 
 <script>
+(() => {
 'use strict';
 
-const $ = (id) => document.getElementById(id);
-const LS_CLE = 'partitions-viewer';
-const PDFJS_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
-
-const state = {
-  entries: [],          // liste issue de index.json
-  doc: null,
-  numPages: 0,
-  name: '',
-  current: 0,           // première page de l'étalement affiché (0-based)
-  playing: false,
-  speed: 5,             // 1..10
-  bookMode: false,
-  scrollMode: false,    // défilement vertical en portrait
-  keys: { next: 'ArrowRight', prev: 'ArrowLeft', play: ' ' },
-  pageDims: [],         // dimensions de chaque page à l'échelle 1
-  boxes: new Map(),     // pageIndex -> boîte du contenu (fractions, marges détectées)
-  renderGen: 0,         // invalide les rendus obsolètes
-  optionsOpen: false,
-  captureKey: null,     // champ de capture de touche en cours
+/* =====================================================================
+   Réglages
+   ===================================================================== */
+const SKEY = 'partitions.reglages.v1';
+const DEFAULTS = {
+  keys: { play:' ', first:'Enter', next:'PageDown', prev:'PageUp', faster:'ArrowUp', slower:'ArrowDown', fullscreen:'f' },
+  scroll: false,   // défilement vertical en portrait
+  book: false,     // mode livre en paysage
+  crop: true,      // rognage automatique
+  safety: 0.7,     // marge conservée, en % de la largeur / hauteur
+  speed: 8         // 1..20
 };
-
-let turnTimer = null;
-let scrollRAF = null;
-let scrollObs = null;
-let pendingTap = null;
-let lastTap = 0, lastTapX = 0, lastTapY = 0;
-
-/* ---------- utilitaires ---------- */
-
-function isPortrait() { return window.innerHeight >= window.innerWidth; }
-function scrollActive() { return state.scrollMode && isPortrait(); }
-
-function showMsg(html) {
-  const m = $('msg');
-  m.innerHTML = '<div>' + html + '</div>';
-  m.classList.remove('hidden');
-}
-function hideMsg() { $('msg').classList.add('hidden'); }
-// un clic sur un message (erreur, consigne) le referme
-$('msg').addEventListener('click', () => {
-  if (!$('menu').classList.contains('hidden') || state.doc) hideMsg();
-});
+const ACTIONS = [
+  ['play',       'Lecture / pause (tourner ou défiler automatiquement)'],
+  ['first',      'Revenir à la première page'],
+  ['next',       'Page suivante'],
+  ['prev',       'Page précédente'],
+  ['faster',     'Accélérer'],
+  ['slower',     'Ralentir'],
+  ['fullscreen', 'Plein écran']
+];
+const KEYNAMES = { ' ':'Barre espace', Enter:'Entrée', PageDown:'Page down', PageUp:'Page up', ArrowUp:'Flèche haut',
+  ArrowDown:'Flèche bas', ArrowLeft:'Flèche gauche', ArrowRight:'Flèche droite', Home:'Début', End:'Fin', Backspace:'Retour arrière', Tab:'Tabulation' };
+const keyLabel = k => KEYNAMES[k] || (k.length === 1 ? k.toUpperCase() : k);
+const normKey = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
 
 function loadSettings() {
-  try {
-    const s = JSON.parse(localStorage.getItem(LS_CLE) || '{}');
-    if (typeof s.speed === 'number') state.speed = s.speed;
-    if (typeof s.bookMode === 'boolean') state.bookMode = s.bookMode;
-    if (typeof s.scrollMode === 'boolean') state.scrollMode = s.scrollMode;
-    if (s.keys) state.keys = Object.assign(state.keys, s.keys);
-  } catch (e) { /* réglages illisibles : valeurs par défaut */ }
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(SKEY) || '{}') || {}; } catch (e) {}
+  const d = JSON.parse(JSON.stringify(DEFAULTS));
+  return Object.assign(d, s, { keys: Object.assign(d.keys, s.keys || {}) });
 }
-function saveSettings() {
-  localStorage.setItem(LS_CLE, JSON.stringify({
-    speed: state.speed, bookMode: state.bookMode,
-    scrollMode: state.scrollMode, keys: state.keys,
-  }));
-}
+let settings = loadSettings();
+const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) {} };
 
-function keyLabel(k) {
-  if (k === ' ') return 'Espace';
-  if (k === 'ArrowRight') return 'Flèche droite';
-  if (k === 'ArrowLeft') return 'Flèche gauche';
-  if (k === 'ArrowUp') return 'Flèche haut';
-  if (k === 'ArrowDown') return 'Flèche bas';
-  return k;
-}
-
-/* ---------- index.json et menu ---------- */
-
-async function loadIndex() {
-  const res = await fetch('Partitions/index.json', { cache: 'no-store' });
-  if (!res.ok) throw new Error('index.json : HTTP ' + res.status);
-  const data = await res.json();
-  const arr = Array.isArray(data) ? data : (data.files || []);
-  return arr.map((e) => {
-    if (typeof e === 'string') {
-      return { name: e, file: 'Partitions/' + encodeURIComponent(e) };
-    }
-    const name = e.name || e.title || e.file || e.url || '';
-    const file = e.file || e.url || ('Partitions/' + encodeURIComponent(name));
-    return { name, file };
+/* =====================================================================
+   Bibliothèque PDF.js (CDN, avec secours local dans /lib)
+   ===================================================================== */
+const LIBS = [
+  { js:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+    worker:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js' },
+  { js:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
+    worker:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js' },
+  { js:'lib/pdf.min.js', worker:'lib/pdf.worker.min.js' }
+];
+function loadScript(src) {
+  return new Promise((ok, ko) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(new Error(src)); };
+    document.head.append(s);
   });
 }
-
-function buildMenu(entries) {
-  const ul = $('liste');
-  ul.innerHTML = '';
-  for (const e of entries) {
-    const li = document.createElement('li');
-    li.textContent = e.name;
-    li.addEventListener('click', () => {
-      hideMenu();
-      location.hash = encodeURIComponent(e.name);
-      openPdf(e);
-    });
-    ul.appendChild(li);
-  }
-}
-function showMenu() { $('menu').classList.remove('hidden'); }
-function hideMenu() { $('menu').classList.add('hidden'); }
-
-/* ---------- ouverture d'un PDF ---------- */
-
-async function openPdf(entry) {
-  showMsg('Chargement de «&nbsp;' + entry.name + '&nbsp;»…');
-  state.name = entry.name;
-  state.current = 0;
-  state.boxes.clear();
-  state.pageDims = [];
-  try {
-    state.doc = await pdfjsLib.getDocument({ url: entry.file }).promise;
-    state.numPages = state.doc.numPages;
-    for (let i = 1; i <= state.numPages; i++) {
-      const p = await state.doc.getPage(i);
-      const v = p.getViewport({ scale: 1 });
-      state.pageDims.push({ w: v.width, h: v.height });
-    }
-    hideMsg();
-    renderView();
-  } catch (err) {
-    showMsg('Impossible de charger «&nbsp;' + entry.name + '&nbsp;».<br>' + err.message);
-  }
-}
-
-/* ---------- détection automatique des marges ---------- */
-
-function findBBox(canvas) {
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const W = canvas.width, H = canvas.height;
-  const d = ctx.getImageData(0, 0, W, H).data;
-  let x0 = W, y0 = H, x1 = -1, y1 = -1;
-  const SEUIL = 235;
-  for (let y = 0; y < H; y++) {
-    const ligne = y * W * 4;
-    for (let x = 0; x < W; x++) {
-      const i = ligne + x * 4;
-      if (d[i] < SEUIL || d[i + 1] < SEUIL || d[i + 2] < SEUIL) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-      }
-    }
-  }
-  if (x1 < 0 || y1 < 0) return { x0: 0, y0: 0, x1: 1, y1: 1 };
-  return { x0: x0 / W, y0: y0 / H, x1: (x1 + 1) / W, y1: (y1 + 1) / H };
-}
-
-// Rendu d'une page SANS ses marges, ajustée dans (maxW x maxH) en pixels CSS.
-async function renderPageCanvas(pageIndex, maxW, maxH, gen) {
-  const page = await state.doc.getPage(pageIndex + 1);
-  const base = page.getViewport({ scale: 1 });
-
-  // 1) petit rendu d'analyse pour trouver le contenu (une fois par page)
-  if (!state.boxes.has(pageIndex)) {
-    const probeScale = Math.min(1, 160 / Math.max(base.width, base.height));
-    const pv = page.getViewport({ scale: probeScale });
-    const pc = document.createElement('canvas');
-    pc.width = Math.max(1, Math.ceil(pv.width));
-    pc.height = Math.max(1, Math.ceil(pv.height));
-    await page.render({
-      canvasContext: pc.getContext('2d', { willReadFrequently: true }),
-      viewport: pv,
-    }).promise;
-    if (gen !== state.renderGen) return null;
-    state.boxes.set(pageIndex, findBBox(pc));
-  }
-  const box = state.boxes.get(pageIndex);
-  const cw = base.width * (box.x1 - box.x0);   // largeur du contenu (unités PDF)
-  const ch = base.height * (box.y1 - box.y0);
-
-  // 2) rendu final à la bonne échelle, puis recadrage
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const k = Math.min(maxW / cw, maxH / ch);
-  const scale = k * dpr;
-  const vw = page.getViewport({ scale });
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.ceil(vw.width));
-  c.height = Math.max(1, Math.ceil(vw.height));
-  await page.render({ canvasContext: c.getContext('2d'), viewport: vw }).promise;
-  if (gen !== state.renderGen) return null;
-
-  const out = document.createElement('canvas');
-  out.width = Math.max(1, Math.round(cw * scale));
-  out.height = Math.max(1, Math.round(ch * scale));
-  out.getContext('2d').drawImage(
-    c,
-    box.x0 * c.width, box.y0 * c.height,
-    (box.x1 - box.x0) * c.width, (box.y1 - box.y0) * c.height,
-    0, 0, out.width, out.height
-  );
-  out.style.width = Math.round(cw * k) + 'px';
-  out.style.height = Math.round(ch * k) + 'px';
-  return out;
-}
-
-/* ---------- étalements (pages affichées ensemble) ---------- */
-
-function spreadStarts() {
-  const s = [];
-  if (isPortrait()) {
-    for (let i = 0; i < state.numPages; i++) s.push(i);
-  } else if (!state.bookMode) {
-    for (let i = 0; i < state.numPages; i += 2) s.push(i);
-  } else {
-    s.push(0);
-    for (let i = 1; i < state.numPages; i += 2) s.push(i);
-  }
-  return s;
-}
-
-function normalizeCurrent() {
-  const starts = spreadStarts();
-  let best = starts[0] || 0;
-  for (const s of starts) {
-    if (s <= state.current) best = s; else break;
-  }
-  state.current = best;
-}
-
-function next() {
-  const starts = spreadStarts();
-  for (const s of starts) {
-    if (s > state.current) { state.current = s; return true; }
+const pdfReady = (async () => {
+  for (const l of LIBS) {
+    try {
+      await loadScript(l.js);
+      if (window.pdfjsLib) { pdfjsLib.GlobalWorkerOptions.workerSrc = l.worker; return true; }
+    } catch (e) { /* source suivante */ }
   }
   return false;
+})();
+
+/* =====================================================================
+   Utilitaires
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), pagesEl = $('#pages'), sc = $('#scroller'), bar = $('#bar');
+const GAP = 2, DETECT_W = 700, ALGO = 'v2', SAMPLES = 60;
+const fmtSec = s => (s < 10 ? s.toFixed(1) : String(Math.round(s))).replace('.', ',');
+const yieldUI = () => new Promise(r => setTimeout(r, 0));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+let toastTimer = 0;
+function toast(msg, ms = 1600) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms);
+}
+function showLoading(txt, frac) {
+  $('#loading').hidden = false; $('#loadTxt').textContent = txt;
+  $('#loadBar i').style.width = Math.round(clamp(frac || 0, 0, 1) * 100) + '%';
+}
+const hideLoading = () => { $('#loading').hidden = true; };
+
+// file d'attente : une seule opération de rendu PDF.js à la fois
+let queue = Promise.resolve();
+function enqueue(fn, valid) {
+  const p = queue.then(() => (valid && !valid()) ? null : fn());
+  queue = p.catch(() => {});
+  return p;
 }
 
-function prev() {
-  const starts = spreadStarts();
-  let best = -1;
-  for (let i = 0; i < starts.length; i++) {
-    if (starts[i] < state.current) best = i;
+/* =====================================================================
+   État
+   ===================================================================== */
+const S = {
+  doc:null, n:0, name:'', hashKey:'', cur:1,
+  info:[], pages:[], margins:[], crop:null, cacheKey:'',
+  landscape:false, scroll:false,
+  ctrl:true,            // commandes visibles ?
+  playing:false, elapsed:0, last:0, raf:0, pos:0,
+  token:0, gen:0, tops:[], io:null, scrollTick:0, wake:null
+};
+
+/* =====================================================================
+   Détection automatique des marges
+   ===================================================================== */
+//<detectBox>
+// img : ImageData (RGBA) d'une page rendue à faible résolution. Renvoie les marges en fractions {l,t,r,b}.
+function detectBox(img, w, h) {
+  const d = img.data, TH = 170, B = 6, MINPX = 3, R = 3, K = 8;
+  const dark = new Uint8Array(w * h);
+  const cf = new Float32Array(w), rf = new Float32Array(h);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i += 4) {
+      if (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114 < TH) { dark[y * w + x] = 1; cf[x]++; rf[y]++; }
+    }
   }
-  if (best < 0) return false;
-  state.current = starts[best];
+  for (let x = 0; x < w; x++) cf[x] /= h;
+  for (let y = 0; y < h; y++) rf[y] /= w;
+  // bandes noires de scan le long des bords : ignorées
+  const peel = (f, rev) => {
+    const n = f.length, at = i => rev ? f[n - 1 - i] : f[i];
+    let i = 0;
+    while (i < n && at(i) > 0.4) i++;
+    if (i === 0) return 0;
+    for (let j = 0; i < n && j < 14 && at(i) > 0.03; j++) i++;
+    return i;
+  };
+  const pl = peel(cf, false), pr = peel(cf, true), pt = peel(rf, false), pb = peel(rf, true);
+  const gw = Math.ceil(w / B), gh = Math.ceil(h / B);
+  const cnt = new Uint16Array(gw * gh);
+  for (let y = pt; y < h - pb; y++) {
+    const gy = (y / B) | 0, row = y * w;
+    for (let x = pl; x < w - pr; x++) if (dark[row + x]) cnt[gy * gw + ((x / B) | 0)]++;
+  }
+  const act = new Uint8Array(gw * gh);
+  for (let i = 0; i < act.length; i++) act[i] = cnt[i] >= MINPX ? 1 : 0;
+  // on ne garde que les blocs entourés d'autres blocs d'encre : les poussières isolées sont ignorées
+  let x0 = gw, x1 = -1, y0 = gh, y1 = -1, kept = 0;
+  for (let gy = 0; gy < gh; gy++) {
+    for (let gx = 0; gx < gw; gx++) {
+      if (!act[gy * gw + gx]) continue;
+      let n = 0;
+      for (let dy = -R; dy <= R; dy++) {
+        const yy = gy + dy; if (yy < 0 || yy >= gh) continue;
+        for (let dx = -R; dx <= R; dx++) {
+          const xx = gx + dx; if (xx < 0 || xx >= gw) continue;
+          n += act[yy * gw + xx];
+        }
+      }
+      if (n >= K) {
+        kept++;
+        if (gx < x0) x0 = gx; if (gx > x1) x1 = gx;
+        if (gy < y0) y0 = gy; if (gy > y1) y1 = gy;
+      }
+    }
+  }
+  if (kept < 10) return null;
+  const r4 = v => Math.round(Math.max(0, v) * 10000) / 10000;
+  return { l: r4(x0 * B / w), t: r4(y0 * B / h), r: r4(1 - Math.min(w, (x1 + 1) * B) / w), b: r4(1 - Math.min(h, (y1 + 1) * B) / h) };
+}
+//</detectBox>
+
+async function getPageObj(p) {
+  if (!S.pages[p]) {
+    const pg = await S.doc.getPage(p);
+    S.pages[p] = pg;
+    const v = pg.getViewport({ scale: 1 });
+    S.info[p] = { w: v.width, h: v.height };
+  }
+  return S.pages[p];
+}
+
+async function measure(p) {
+  try {
+    const page = await getPageObj(p);
+    const vp = page.getViewport({ scale: DETECT_W / S.info[p].w });
+    const w = Math.round(vp.width), h = Math.round(vp.height);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true, alpha: false });
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    const box = detectBox(ctx.getImageData(0, 0, w, h), w, h);
+    c.width = 0;
+    return box;
+  } catch (e) { return null; }
+}
+
+function pickSamples(n) {
+  if (n <= SAMPLES) return Array.from({ length: n }, (_, i) => i + 1);
+  const odd = [], even = [];
+  for (let p = 1; p <= n; p++) (p % 2 ? odd : even).push(p);
+  const pick = (a, k) => Array.from({ length: k }, (_, i) => a[Math.floor(i * a.length / k)]);
+  return pick(odd, SAMPLES / 2).concat(pick(even, SAMPLES / 2)).sort((a, b) => a - b);
+}
+
+async function analyse(force) {
+  const n = S.n;
+  S.info = new Array(n + 1); S.pages = new Array(n + 1); S.margins = new Array(n + 1).fill(null);
+  const fp = (S.doc.fingerprints && S.doc.fingerprints[0]) || S.name;
+  S.cacheKey = `partitions.marges.${ALGO}.${fp}.${n}`;
+  let cached = null;
+  if (!force) { try { cached = JSON.parse(localStorage.getItem(S.cacheKey)); } catch (e) {} }
+  for (let p = 1; p <= n; p++) {
+    await getPageObj(p);
+    if (p % 8 === 0) { showLoading(`Lecture des pages… ${p}/${n}`, p / n * 0.3); await yieldUI(); }
+  }
+  if (cached && cached.length === n + 1) { S.margins = cached; return; }
+  const samples = pickSamples(n);
+  let k = 0;
+  for (const p of samples) {
+    showLoading(`Analyse des marges… ${++k}/${samples.length}`, 0.3 + 0.7 * k / samples.length);
+    S.margins[p] = await measure(p);
+    await yieldUI();
+  }
+  try { localStorage.setItem(S.cacheKey, JSON.stringify(S.margins)); } catch (e) {}
+}
+
+// Marges retenues : verticales communes à toutes les pages, horizontales séparées pour pages paires et impaires.
+// On garde l'union du contenu : aucune note n'est coupée.
+function computeCrop() {
+  const m = [];
+  for (let p = 1; p <= S.n; p++) if (S.margins[p]) m.push([p, S.margins[p]]);
+  if (!m.length) { S.crop = null; return; }
+  const mn = (a, k) => Math.min(...a.map(x => x[1][k]));
+  const grp = q => { const g = m.filter(x => x[0] % 2 === q); const a = g.length ? g : m; return { l: mn(a, 'l'), r: mn(a, 'r') }; };
+  S.crop = { t: mn(m, 't'), b: mn(m, 'b'), odd: grp(1), even: grp(0) };
+}
+function cropOf(p) {
+  const zero = { l: 0, t: 0, r: 0, b: 0 };
+  if (!settings.crop || !S.crop) return zero;
+  const g = p % 2 ? S.crop.odd : S.crop.even, s = settings.safety / 100, f = v => Math.max(0, v - s);
+  const c = { l: f(g.l), r: f(g.r), t: f(S.crop.t), b: f(S.crop.b) };
+  return (c.l + c.r > 0.6 || c.t + c.b > 0.6) ? zero : c;
+}
+const cropSig = () => JSON.stringify([settings.crop, cropOf(1), cropOf(2)]);
+function pageDims(p) {
+  const i = S.info[p], c = cropOf(p);
+  return { w: i.w * (1 - c.l - c.r), h: i.h * (1 - c.t - c.b) };
+}
+
+/* =====================================================================
+   Rendu d'une page rognée
+   ===================================================================== */
+const dprFor = (w, h) => {
+  let d = Math.min(window.devicePixelRatio || 1, 2.5);
+  while (d > 1 && w * h * d * d > 14e6) d -= 0.25;
+  return Math.max(1, d);
+};
+async function renderCanvas(p, w, h) {
+  const page = await getPageObj(p), c = cropOf(p), dpr = dprFor(w, h);
+  const cw = S.info[p].w * (1 - c.l - c.r);
+  const scale = (w * dpr) / cw;
+  const vp = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+  const ctx = canvas.getContext('2d', { alpha: false });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport: vp, transform: [1, 0, 0, 1, -c.l * vp.width, -c.t * vp.height] }).promise;
+  return canvas;
+}
+
+const cache = new Map();
+function trimCache() {
+  while (cache.size > 10) {
+    const k = cache.keys().next().value, c = cache.get(k);
+    cache.delete(k);
+    if (!c.isConnected) c.width = 0;
+  }
+}
+function clearCache() { for (const c of cache.values()) if (!c.isConnected) c.width = 0; cache.clear(); }
+async function getCanvas(p, w, h, valid) {
+  const key = `${p}|${w}x${h}|${window.devicePixelRatio}|${cropSig()}`;
+  if (cache.has(key)) { const c = cache.get(key); cache.delete(key); cache.set(key, c); return c; }
+  const c = await enqueue(() => renderCanvas(p, w, h), valid);
+  if (!c) return null;
+  cache.set(key, c); trimCache();
+  return c;
+}
+
+/* =====================================================================
+   Pages (mode "pages tournantes")
+   ===================================================================== */
+function getSpread(p) {
+  if (!S.landscape) return [p];
+  let a;
+  if (settings.book) a = p === 1 ? 1 : (p % 2 === 0 ? p : p - 1);
+  else a = p % 2 ? p : p - 1;
+  return a === 1 && settings.book ? [1] : (a + 1 <= S.n ? [a, a + 1] : [a]);
+}
+function stageSize() { const r = stage.getBoundingClientRect(); return { W: Math.floor(r.width), H: Math.floor(r.height) }; }
+function layoutSpread(spread, W, H) {
+  const gap = spread.length > 1 ? GAP : 0, d = spread.map(pageDims);
+  const sw = d.reduce((a, x) => a + x.w, 0), mh = Math.max(...d.map(x => x.h));
+  const s = Math.min((W - gap) / sw, H / mh);
+  return spread.map((p, i) => ({ p, w: Math.floor(d[i].w * s), h: Math.floor(d[i].h * s) }));
+}
+
+async function showPages() {
+  const my = ++S.token, valid = () => my === S.token;
+  sc.hidden = true; pagesEl.hidden = false;
+  const { W, H } = stageSize(), spread = getSpread(S.cur);
+  const lay = layoutSpread(spread, W, H);
+  const cs = await Promise.all(lay.map(e => getCanvas(e.p, e.w, e.h, valid)));
+  if (!valid() || cs.some(c => !c)) return;
+  pagesEl.replaceChildren(...cs);
+  // préparation des pages voisines
+  setTimeout(() => {
+    if (!valid()) return;
+    const last = spread[spread.length - 1], first = spread[0];
+    const targets = [];
+    if (last < S.n) targets.push(getSpread(last + 1));
+    if (first > 1) targets.push(getSpread(first - 1));
+    for (const sp of targets) for (const e of layoutSpread(sp, W, H)) getCanvas(e.p, e.w, e.h, valid).catch(() => {});
+  }, 60);
+}
+
+/* =====================================================================
+   Défilement vertical (portrait)
+   ===================================================================== */
+function buildScroll() {
+  S.token++; const gen = ++S.gen;
+  pagesEl.hidden = true; sc.hidden = false;
+  if (S.io) S.io.disconnect();
+  sc.replaceChildren();
+  const W = sc.clientWidth, frag = document.createDocumentFragment();
+  S.io = new IntersectionObserver(onIntersect, { root: sc, rootMargin: '150% 0px' });
+  for (let p = 1; p <= S.n; p++) {
+    const d = pageDims(p), e = document.createElement('div');
+    e.className = 'sp'; e.dataset.p = p;
+    e.style.width = W + 'px'; e.style.height = Math.round(W * d.h / d.w) + 'px';
+    frag.append(e);
+  }
+  sc.append(frag);
+  const items = Array.from(sc.children);
+  S.tops = items.map(e => e.offsetTop);
+  items.forEach(e => S.io.observe(e));
+  const pad = parseFloat(getComputedStyle(sc).paddingTop) || 0;
+  sc.scrollTop = Math.max(0, S.tops[S.cur - 1] - pad);
+  S.pos = sc.scrollTop;
+  S.gen = gen;
+}
+function onIntersect(entries) {
+  for (const en of entries) {
+    const e = en.target;
+    if (en.isIntersecting) { e._vis = true; wantRender(e); }
+    else { e._vis = false; if (e._c) { e._c.remove(); e._c.width = 0; e._c = null; } }
+  }
+}
+function wantRender(e) {
+  if (e._c || e._pend) return;
+  e._pend = true; const gen = S.gen;
+  enqueue(async () => {
+    e._pend = false;
+    if (gen !== S.gen || !e._vis || e._c || !e.isConnected) return;
+    const c = await renderCanvas(+e.dataset.p, parseInt(e.style.width, 10), parseInt(e.style.height, 10));
+    if (gen !== S.gen || !e._vis || !e.isConnected) { c.width = 0; return; }
+    e._c = c; e.append(c);
+  });
+}
+function curFromScroll() {
+  const pad = parseFloat(getComputedStyle(sc).paddingTop) || 0, y = sc.scrollTop + pad + 12;
+  let lo = 0, hi = S.tops.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (S.tops[mid] <= y) lo = mid; else hi = mid - 1; }
+  return lo + 1;
+}
+sc.addEventListener('scroll', () => {
+  if (S.scrollTick) return;
+  S.scrollTick = requestAnimationFrame(() => {
+    S.scrollTick = 0;
+    if (!S.scroll) return;
+    const p = curFromScroll();
+    if (p !== S.cur) { S.cur = p; updateUI(); saveHash(); }
+  });
+}, { passive: true });
+
+/* =====================================================================
+   Mise en page générale
+   ===================================================================== */
+function measureBar() { document.documentElement.style.setProperty('--barh', bar.offsetHeight + 'px'); }
+function applyCtrl() {
+  bar.classList.toggle('hide', !S.ctrl);
+  const top = (S.ctrl && !S.scroll) ? bar.offsetHeight : 0;
+  document.documentElement.style.setProperty('--top', top + 'px');
+}
+function relayout() {
+  if (!S.doc) return;
+  S.landscape = window.innerWidth > window.innerHeight;
+  const wasScroll = S.scroll;
+  S.scroll = settings.scroll && !S.landscape;
+  document.body.classList.toggle('scroll', S.scroll);
+  if (S.scroll) S.ctrl = true;
+  measureBar(); applyCtrl();
+  if (!S.scroll && wasScroll) S.cur = clamp(S.cur, 1, S.n);
+  if (S.scroll) buildScroll(); else showPages();
+  updateUI();
+}
+let resizeT = 0;
+const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(relayout, 140); };
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', onResize);
+if (window.ResizeObserver) new ResizeObserver(() => { if (S.doc) { measureBar(); if (S.ctrl && !S.scroll) applyCtrl(); } }).observe(bar);
+
+function updateUI() {
+  $('#title').textContent = S.name;
+  let lbl;
+  if (S.scroll) lbl = `${S.cur} / ${S.n}`;
+  else { const sp = getSpread(S.cur); lbl = (sp.length > 1 ? `${sp[0]}-${sp[1]}` : sp[0]) + ` / ${S.n}`; }
+  $('#pageLbl').textContent = lbl;
+  $('#playUse').setAttribute('href', S.playing ? '#i-pause' : '#i-play');
+  $('#speed').value = settings.speed;
+  $('#speedLbl').textContent = speedText();
+  const fs = !!fsElement();
+  $('#fsUse').setAttribute('href', fs ? '#i-fsx' : '#i-fs');
+  const K = settings.keys;
+  $('#bFirst').title = `Première page (${keyLabel(K.first)})`;
+  $('#bPrev').title = `Page précédente (${keyLabel(K.prev)})`;
+  $('#bNext').title = `Page suivante (${keyLabel(K.next)})`;
+  $('#bPlay').title = `${S.playing ? 'Arrêter' : 'Lancer'} le défilement automatique (${keyLabel(K.play)})`;
+  $('#bFs').title = `Plein écran (${keyLabel(K.fullscreen)})`;
+  $('#speed').title = `Plus vite : ${keyLabel(K.faster)} — moins vite : ${keyLabel(K.slower)}`;
+  for (const [id, t] of [['bFirst','Première page'],['bPrev','Page précédente'],['bNext','Page suivante'],['bPlay',S.playing?'Pause':'Lecture'],['bFs','Plein écran'],['bOpt','Options']])
+    $('#' + id).setAttribute('aria-label', t);
+}
+
+/* =====================================================================
+   Navigation
+   ===================================================================== */
+function saveHash() {
+  if (!S.hashKey) return;
+  try { history.replaceState(null, '', '#f=' + encodeURIComponent(S.hashKey) + '&p=' + S.cur); } catch (e) {}
+}
+function goTo(p) {
+  S.cur = clamp(p, 1, S.n); S.elapsed = 0;
+  if (S.ctrl && !S.scroll) { S.ctrl = false; applyCtrl(); }   // les commandes disparaissent au premier tour de page
+  showPages(); updateUI(); saveHash();
+}
+function stepPage(dir) {
+  if (S.scroll) {
+    const max = sc.scrollHeight - sc.clientHeight;
+    const t = clamp(sc.scrollTop + dir * sc.clientHeight * 0.85, 0, max);
+    if (dir > 0 && sc.scrollTop >= max - 2) { stopPlaying(); return false; }
+    sc.scrollTop = t; S.pos = t; S.elapsed = 0;
+    return true;
+  }
+  const sp = getSpread(S.cur);
+  if (dir > 0) {
+    const t = sp[sp.length - 1] + 1;
+    if (t > S.n) { stopPlaying(); return false; }
+    goTo(t);
+  } else {
+    const t = sp[0] - 1;
+    if (t < 1) return false;
+    goTo(getSpread(t)[0]);
+  }
   return true;
 }
-
-function userNext() { if (next()) { hideToolbar(); renderView(); } }
-function userPrev() { if (prev()) { hideToolbar(); renderView(); } }
-
-/* ---------- rendu des vues ---------- */
-
-async function renderView() {
-  const gen = ++state.renderGen;
-  if (!state.doc) return;
-  if (scrollActive()) return buildScrollView(gen);
-  return buildPagedView(gen);
+function goFirst() {
+  if (S.scroll) { sc.scrollTop = 0; S.pos = 0; }
+  else goTo(1);
+}
+function showCtrl() {
+  if (!S.doc || S.ctrl) return;
+  S.ctrl = true; applyCtrl(); relayout();
 }
 
-async function buildPagedView(gen) {
-  if (scrollObs) { scrollObs.disconnect(); scrollObs = null; }
-  const viewer = $('viewer');
-  viewer.classList.remove('scroll');
-  viewer.innerHTML = '';
-  viewer.scrollTop = 0;
-  normalizeCurrent();
+/* ---- Vitesse ---- */
+const intervalFor = l => 90 * Math.pow(4 / 90, (l - 1) / 19);      // secondes par tour de page
+const rateFor = l => 0.004 * Math.pow(40, (l - 1) / 19);            // hauteurs d'écran par seconde
+const speedText = () => S.scroll ? `1 écran / ${fmtSec(1 / rateFor(settings.speed))} s` : `1 tour / ${fmtSec(intervalFor(settings.speed))} s`;
+function setSpeed(v) {
+  settings.speed = clamp(Math.round(v), 1, 20); saveSettings();
+  $('#speed').value = settings.speed; $('#speedLbl').textContent = speedText();
+  toast(`Vitesse ${settings.speed}/20 : ${speedText()}`);
+}
 
-  const deux = !isPortrait() && (state.current > 0 || !state.bookMode) && state.current + 1 < state.numPages;
-  const pages = deux ? [state.current, state.current + 1] : [state.current];
-  const maxW = deux ? (window.innerWidth - 28) / 2 : window.innerWidth - 16;
-  const maxH = window.innerHeight - 16;
-
-  const titre = state.name + ' · ' + (state.current + 1) + (deux ? '–' + (state.current + 2) : '') + ' / ' + state.numPages;
-  $('titre').textContent = titre;
-
-  for (const p of pages) {
-    const div = document.createElement('div');
-    div.className = 'page';
-    div.appendChild(Object.assign(document.createElement('div'), { className: 'spin' }));
-    viewer.appendChild(div);
-    try {
-      const canvas = await renderPageCanvas(p, maxW, maxH, gen);
-      if (!canvas || gen !== state.renderGen) return;
-      div.innerHTML = '';
-      div.appendChild(canvas);
-    } catch (err) {
-      if (gen === state.renderGen) div.innerHTML = '<div>Erreur de rendu</div>';
-    }
+/* ---- Lecture automatique ---- */
+function startPlaying() {
+  if (S.playing || !S.doc) return;
+  if (S.scroll) {
+    if (sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 2) sc.scrollTop = 0;
+    S.pos = sc.scrollTop;
+  } else {
+    const sp = getSpread(S.cur);
+    if (sp[sp.length - 1] >= S.n) goTo(1);
   }
+  S.playing = true; S.elapsed = 0; S.last = performance.now();
+  S.raf = requestAnimationFrame(tick);
+  requestWake(); updateUI();
 }
-
-async function buildScrollView(gen) {
-  const viewer = $('viewer');
-  viewer.classList.add('scroll');
-  viewer.innerHTML = '';
-  viewer.scrollTop = 0;
-  $('titre').textContent = state.name + ' · ' + state.numPages + ' pages (défilement)';
-
-  const fitW = Math.min(window.innerWidth - 12, 1600);
-
-  if (scrollObs) scrollObs.disconnect();
-  scrollObs = new IntersectionObserver((entries) => {
-    for (const en of entries) {
-      if (en.isIntersecting && !en.target.dataset.done && !en.target.dataset.busy) {
-        renderScrollPage(en.target, gen);
-      }
-    }
-  }, { root: viewer, rootMargin: '150% 0px' });
-
-  for (let i = 0; i < state.numPages; i++) {
-    const d = state.pageDims[i];
-    const wrap = document.createElement('div');
-    wrap.className = 'page';
-    wrap.dataset.index = i;
-    wrap.style.width = Math.round(fitW) + 'px';
-    wrap.style.height = Math.round(fitW * d.h / d.w) + 'px';
-    viewer.appendChild(wrap);
-    scrollObs.observe(wrap);
+function stopPlaying() {
+  if (!S.playing) return;
+  S.playing = false; cancelAnimationFrame(S.raf); S.raf = 0;
+  $('#progress').style.width = '0';
+  releaseWake(); updateUI();
+}
+const togglePlay = () => S.playing ? stopPlaying() : startPlaying();
+function tick(now) {
+  if (!S.playing) return;
+  const dt = Math.min(0.1, (now - S.last) / 1000); S.last = now;
+  if (S.scroll) {
+    const max = sc.scrollHeight - sc.clientHeight;
+    if (Math.abs(sc.scrollTop - S.pos) > 3) S.pos = sc.scrollTop;     // l'utilisateur a fait défiler à la main
+    S.pos += rateFor(settings.speed) * sc.clientHeight * dt;
+    if (S.pos >= max) { sc.scrollTop = max; S.pos = max; stopPlaying(); return; }
+    sc.scrollTop = S.pos;
+  } else {
+    S.elapsed += dt;
+    const iv = intervalFor(settings.speed);
+    $('#progress').style.width = Math.min(100, S.elapsed / iv * 100) + '%';
+    if (S.elapsed >= iv) { S.elapsed = 0; if (!stepPage(1)) return; }
   }
+  S.raf = requestAnimationFrame(tick);
 }
 
-async function renderScrollPage(wrap, gen) {
-  wrap.dataset.busy = '1';
-  const i = parseInt(wrap.dataset.index, 10);
-  try {
-    const canvas = await renderPageCanvas(i, Math.min(window.innerWidth - 12, 1600), window.innerHeight * 4, gen);
-    if (!canvas || gen !== state.renderGen) { delete wrap.dataset.busy; return; }
-    wrap.innerHTML = '';
-    wrap.appendChild(canvas);
-    wrap.style.width = canvas.style.width;
-    wrap.style.height = canvas.style.height;
-    wrap.dataset.done = '1';
-    wrap.dataset.h = canvas.style.height;
-  } catch (err) {
-    delete wrap.dataset.done;
-  }
-  delete wrap.dataset.busy;
+/* ---- Veille d'écran ---- */
+async function requestWake() {
+  try { if (navigator.wakeLock && !S.wake) { S.wake = await navigator.wakeLock.request('screen'); S.wake.addEventListener('release', () => { S.wake = null; }); } } catch (e) {}
 }
+function releaseWake() { try { if (S.wake) S.wake.release(); } catch (e) {} S.wake = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.doc && S.playing) requestWake(); });
 
-// Libère la mémoire : retire les pages trop loin de la position courante
-let pruneTimer = null;
-function pruneScroll() {
-  if (!scrollActive() || !scrollObs) return;
-  const viewer = $('viewer');
-  const vh = window.innerHeight;
-  for (const wrap of viewer.children) {
-    if (!wrap.dataset.done) continue;
-    const r = wrap.getBoundingClientRect();
-    const loin = r.bottom < -3 * vh || r.top > window.innerHeight + 3 * vh;
-    if (loin) {
-      wrap.innerHTML = '';
-      delete wrap.dataset.done;
-      wrap.style.height = wrap.dataset.h || wrap.style.height;
-      scrollObs.observe(wrap);
-    }
-  }
-}
-
-/* ---------- barre d'outils : visibilité ---------- */
-
-function hideToolbar() {
-  if (scrollActive() || state.optionsOpen) return;
-  $('toolbar').classList.add('hidden');
-}
-function showToolbar() { $('toolbar').classList.remove('hidden'); }
-
-/* ---------- lecture automatique ---------- */
-
-function setPlaying(v) {
-  state.playing = v;
-  $('btnPlay').textContent = v ? '⏸' : '⏵';
-  $('btnPlay').classList.toggle('active', v);
-}
-
-function togglePlay() {
-  if (!state.doc) return;
-  setPlaying(!state.playing);
-  if (!state.playing) return;
-  if (scrollActive()) startAutoScroll();
-  else scheduleTurn();
-}
-
-function turnDelay() { return Math.max(500, (11 - state.speed) * 1000); }
-
-function scheduleTurn() {
-  clearTimeout(turnTimer);
-  turnTimer = setTimeout(() => {
-    if (!state.playing || scrollActive()) return;
-    if (!next()) { setPlaying(false); return; }   // fin du document
-    hideToolbar();
-    renderView();
-    if (state.playing) scheduleTurn();
-  }, turnDelay());
-}
-
-function scrollSpeed() { return state.speed * 45; }  // pixels par seconde
-
-function startAutoScroll() {
-  cancelAnimationFrame(scrollRAF);
-  let last = performance.now();
-  const step = (t) => {
-    if (!state.playing || !scrollActive()) return;
-    const viewer = $('viewer');
-    const dt = Math.min(0.1, (t - last) / 1000);
-    last = t;
-    viewer.scrollTop += scrollSpeed() * dt;
-    if (viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 2) {
-      setPlaying(false);  // bas de la partition atteint
-      return;
-    }
-    scrollRAF = requestAnimationFrame(step);
-  };
-  scrollRAF = requestAnimationFrame(step);
-}
-
-/* ---------- plein écran ---------- */
-
+/* ---- Plein écran ---- */
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
 function toggleFullscreen() {
-  const doc = document;
-  if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
-    const el = doc.documentElement;
-    const p = el.requestFullscreen ? el.requestFullscreen() : Promise.reject();
-    if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-    p.catch(() => showMsg('Le plein écran a été refusé par le navigateur.'));
-  } else if (doc.exitFullscreen) {
-    doc.exitFullscreen();
-  } else if (doc.webkitExitFullscreen) {
-    doc.webkitExitFullscreen();
+  const d = document, r = d.documentElement;
+  if (fsElement()) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+  const req = r.requestFullscreen || r.webkitRequestFullscreen;
+  if (!req) { toast('Le plein écran n’est pas disponible ici (essayez F11).'); return; }
+  try { const pr = req.call(r, { navigationUI: 'hide' }); if (pr && pr.catch) pr.catch(() => toast('Plein écran refusé par le navigateur (essayez F11).')); } catch (e) { toast('Plein écran refusé par le navigateur.'); }
+}
+let wasFs = false;
+function onFsChange() {
+  const fs = !!fsElement();
+  if (wasFs && !fs) showCtrl();      // Échap quitte le plein écran : les commandes réapparaissent
+  wasFs = fs; updateUI();
+}
+document.addEventListener('fullscreenchange', onFsChange);
+document.addEventListener('webkitfullscreenchange', onFsChange);
+
+/* =====================================================================
+   Clavier
+   ===================================================================== */
+let capturing = null;
+const optOpen = () => !$('#opt').hidden;
+const ALIASES = { ArrowRight: 'next', ArrowLeft: 'prev' };
+
+function run(act) {
+  switch (act) {
+    case 'play': togglePlay(); break;
+    case 'first': goFirst(); break;
+    case 'next': stepPage(1); break;
+    case 'prev': stepPage(-1); break;
+    case 'faster': setSpeed(settings.speed + 1); break;
+    case 'slower': setSpeed(settings.speed - 1); break;
+    case 'fullscreen': toggleFullscreen(); break;
   }
 }
-
-/* ---------- options ---------- */
-
-function openOptions() {
-  state.optionsOpen = true;
-  $('options').classList.remove('hidden');
+function actionFor(e) {
+  const k = normKey(e);
+  const a = Object.keys(settings.keys).find(x => settings.keys[x] === k);
+  return a || ALIASES[k] || null;
 }
-function closeOptions() {
-  state.optionsOpen = false;
-  $('options').classList.add('hidden');
-  if (state.captureKey) { state.captureKey.el.blur(); state.captureKey = null; }
-}
-
-function bindKeyInput(id, prop) {
-  const el = $(id);
-  el.value = keyLabel(state.keys[prop]);
-  el.addEventListener('click', () => {
-    state.captureKey = { el, prop };
-    el.value = '…';
-  });
-}
-
-function refreshKeyInputs() {
-  $('keyNext').value = keyLabel(state.keys.next);
-  $('keyPrev').value = keyLabel(state.keys.prev);
-  $('keyPlay').value = keyLabel(state.keys.play);
-}
-
-/* ---------- interactions tactiles et souris ---------- */
-
-function bindViewerTaps() {
-  const viewer = $('viewer');
-  viewer.addEventListener('pointerup', (e) => {
-    if (!state.doc) return;
-    if (e.target.closest('#toolbar, #options, #menu, #msg')) return;
-
-    const now = performance.now();
-    const estDouble = (now - lastTap) < 350
-      && Math.abs(e.clientX - lastTapX) < 60
-      && Math.abs(e.clientY - lastTapY) < 60;
-    lastTap = now; lastTapX = e.clientX; lastTapY = e.clientY;
-
-    if (estDouble) {
-      clearTimeout(pendingTap);
-      pendingTap = null;
-      // double tap / double clic : affiche ou cache les commandes
-      if ($('toolbar').classList.contains('hidden')) showToolbar();
-      else if (!scrollActive()) hideToolbar();
-      return;
+window.addEventListener('keydown', e => {
+  if (capturing) {
+    e.preventDefault(); e.stopPropagation();
+    if (['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'].includes(e.key)) return;
+    if (e.key !== 'Escape') {
+      const k = normKey(e), old = settings.keys[capturing];
+      const other = Object.keys(settings.keys).find(x => x !== capturing && settings.keys[x] === k);
+      if (other) settings.keys[other] = old;                 // échange si la touche était déjà utilisée
+      settings.keys[capturing] = k; saveSettings();
     }
-
-    if (scrollActive()) return; // en défilement vertical, le tap ne tourne pas la page
-
-    clearTimeout(pendingTap);
-    const frac = e.clientX / window.innerWidth;
-    if (frac < 0.35) {
-      pendingTap = setTimeout(() => userPrev(), 280);
-    } else if (frac > 0.65) {
-      pendingTap = setTimeout(() => userNext(), 280);
-    }
-  });
-}
-
-/* ---------- clavier ---------- */
-
-function matchKey(e, k) {
-  return e.key === k || (e.key.length === 1 && e.key.toLowerCase() === String(k).toLowerCase());
-}
-
-function bindKeyboard() {
-  window.addEventListener('keydown', (e) => {
-    // capture d'une touche dans les options
-    if (state.captureKey) {
-      e.preventDefault();
-      if (e.key !== 'Escape') {
-        state.keys[state.captureKey.prop] = e.key;
-        saveSettings();
-      }
-      refreshKeyInputs();
-      state.captureKey.el.blur();
-      state.captureKey = null;
-      return;
-    }
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-
-    if (e.key === 'Escape') {
-      if (state.optionsOpen) closeOptions();
-      else if (!$('menu').classList.contains('hidden')) hideMenu();
-      else showToolbar();
-      return;
-    }
-    if (e.key === 'f' || e.key === 'F') { toggleFullscreen(); return; }
-    if (!state.doc) return;
-
-    if (matchKey(e, state.keys.next)) { e.preventDefault(); userNext(); }
-    else if (matchKey(e, state.keys.prev)) { e.preventDefault(); userPrev(); }
-    else if (matchKey(e, state.keys.play)) { e.preventDefault(); togglePlay(); }
-  });
-}
-
-/* ---------- interface ---------- */
-
-function bindUI() {
-  $('btnMenu').addEventListener('click', showMenu);
-  $('btnFull').addEventListener('click', toggleFullscreen);
-  $('btnNext').addEventListener('click', userNext);
-  $('btnPrev').addEventListener('click', userPrev);
-  $('btnPlay').addEventListener('click', togglePlay);
-  $('btnBook').addEventListener('click', () => {
-    state.bookMode = !state.bookMode;
-    $('btnBook').classList.toggle('active', state.bookMode);
-    $('optBook').checked = state.bookMode;
-    saveSettings();
-    setPlaying(false);
-    renderView();
-  });
-  $('btnOpts').addEventListener('click', () => {
-    if (state.optionsOpen) closeOptions(); else openOptions();
-  });
-  $('btnCloseOpts').addEventListener('click', closeOptions);
-  $('btnChoose').addEventListener('click', () => { closeOptions(); showMenu(); });
-
-  $('vitesse').value = state.speed;
-  $('vitesse').addEventListener('input', (e) => {
-    state.speed = parseInt(e.target.value, 10);
-    saveSettings();
-    if (state.playing && !scrollActive()) scheduleTurn(); // applique la nouvelle vitesse
-  });
-
-  $('optBook').checked = state.bookMode;
-  $('optBook').addEventListener('change', (e) => {
-    state.bookMode = e.target.checked;
-    $('btnBook').classList.toggle('active', state.bookMode);
-    saveSettings();
-    setPlaying(false);
-    renderView();
-  });
-  $('optScroll').checked = state.scrollMode;
-  $('optScroll').addEventListener('change', (e) => {
-    state.scrollMode = e.target.checked;
-    saveSettings();
-    setPlaying(false);
-    renderView();
-  });
-
-  bindKeyInput('keyNext', 'next');
-  bindKeyInput('keyPrev', 'prev');
-  bindKeyInput('keyPlay', 'play');
-  refreshKeyInputs();
-  $('btnBook').classList.toggle('active', state.bookMode);
-
-  bindViewerTaps();
-  bindKeyboard();
-
-  // Échap via la touche Échap du clavier virtuel Android (bouton retour géré par le navigateur)
-  let resizeTimer = null;
-  window.addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      setPlaying(false);
-      renderView();
-    }, 250);
-  });
-  window.addEventListener('orientationchange', () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      setPlaying(false);
-      renderView();
-    }, 350);
-  });
-
-  let lastPrune = 0;
-  $('viewer').addEventListener('scroll', () => {
-    const t = Date.now();
-    if (t - lastPrune > 600) { lastPrune = t; pruneScroll(); }
-  }, { passive: true });
-
-  window.addEventListener('hashchange', () => {
-    const nom = decodeURIComponent(location.hash.slice(1));
-    const e = state.entries.find((x) => x.name === nom);
-    if (e && e.name !== state.name) openPdf(e);
-  });
-}
-
-/* ---------- démarrage ---------- */
-
-async function init() {
-  loadSettings();
-  bindUI();
-  if (!window.pdfjsLib) {
-    showMsg('Impossible de charger pdf.js.<br>Vérifiez la connexion internet puis rechargez la page.');
+    capturing = null; buildKeyRows(); updateUI();
     return;
   }
-  pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.js';
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (optOpen()) { if (e.key === 'Escape') { closeOptions(); e.preventDefault(); } return; }
+  if (!S.doc) return;
+  if (e.key === 'Escape') { e.preventDefault(); showCtrl(); return; }
+  const a = actionFor(e);
+  if (!a) return;
+  e.preventDefault();
+  if (e.repeat && a !== 'faster' && a !== 'slower') return;
+  run(a);
+}, true);
+window.addEventListener('keyup', e => {   // évite qu'un bouton ayant le focus soit « cliqué » par la barre espace
+  if (S.doc && !optOpen() && !capturing && actionFor(e)) e.preventDefault();
+}, true);
 
+/* =====================================================================
+   Toucher / clic : côté droit = page suivante, côté gauche = page précédente,
+   double toucher = afficher les commandes
+   ===================================================================== */
+let down = null, tapTimer = 0, lastTap = null;
+stage.addEventListener('pointerdown', e => { if (e.button === 0 || e.pointerType !== 'mouse') down = { x: e.clientX, y: e.clientY }; });
+stage.addEventListener('pointercancel', () => { down = null; });
+stage.addEventListener('pointerup', e => {
+  if (!down) return;
+  const d = down; down = null;
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return;
+  onTap(e.clientX, e.clientY);
+});
+stage.addEventListener('contextmenu', e => e.preventDefault());
+function onTap(x, y) {
+  const now = performance.now();
+  if (lastTap && now - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 70) {
+    clearTimeout(tapTimer); lastTap = null; showCtrl(); return;
+  }
+  lastTap = { x, y, t: now };
+  tapTimer = setTimeout(() => {
+    lastTap = null;
+    stepPage(x < stage.getBoundingClientRect().width / 2 ? -1 : 1);
+  }, 300);
+}
+let wheelAt = 0;
+stage.addEventListener('wheel', e => {
+  if (S.scroll || !S.doc || Math.abs(e.deltaY) < 4) return;
+  const now = performance.now(); if (now - wheelAt < 350) return;
+  wheelAt = now; stepPage(e.deltaY > 0 ? 1 : -1);
+}, { passive: true });
+
+/* =====================================================================
+   Barre de commandes : boutons
+   ===================================================================== */
+bar.addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTimeout(() => b.blur(), 0); });
+$('#bLib').onclick = () => closeDoc(true);
+$('#bFirst').onclick = goFirst;
+$('#bPrev').onclick = () => stepPage(-1);
+$('#bNext').onclick = () => stepPage(1);
+$('#bPlay').onclick = togglePlay;
+$('#bFs').onclick = toggleFullscreen;
+$('#bOpt').onclick = openOptions;
+$('#speed').addEventListener('input', e => { settings.speed = +e.target.value; saveSettings(); $('#speedLbl').textContent = speedText(); });
+$('#speed').addEventListener('change', e => e.target.blur());
+
+/* =====================================================================
+   Options
+   ===================================================================== */
+function buildKeyRows() {
+  const box = $('#keyRows'); box.replaceChildren();
+  for (const [id, label] of ACTIONS) {
+    const row = document.createElement('div'); row.className = 'krow';
+    const span = document.createElement('span'); span.textContent = label;
+    const b = document.createElement('button'); b.type = 'button';
+    if (capturing === id) { b.textContent = 'Appuyez sur une touche…'; b.className = 'wait'; }
+    else b.textContent = keyLabel(settings.keys[id]);
+    b.onclick = () => { capturing = id; buildKeyRows(); };
+    row.append(span, b); box.append(row);
+  }
+}
+function syncOptions() {
+  $('#oBook').checked = settings.book;
+  $('#oScroll').checked = settings.scroll;
+  $('#oCrop').checked = settings.crop;
+  $('#oSafety').value = settings.safety;
+  $('#oSafetyV').textContent = settings.safety.toFixed(1).replace('.', ',') + ' %';
+  $('#oSafety').disabled = !settings.crop;
+  buildKeyRows();
+}
+function openOptions() { capturing = null; syncOptions(); $('#opt').hidden = false; $('#optClose').focus(); }
+function closeOptions() { capturing = null; $('#opt').hidden = true; if (S.doc) relayout(); }
+$('#hOpt').onclick = openOptions;
+$('#optClose').onclick = closeOptions;
+$('#opt').addEventListener('pointerdown', e => { if (e.target === $('#opt')) closeOptions(); });
+$('#oBook').onchange = e => { settings.book = e.target.checked; saveSettings(); };
+$('#oScroll').onchange = e => { settings.scroll = e.target.checked; saveSettings(); };
+$('#oCrop').onchange = e => { settings.crop = e.target.checked; saveSettings(); syncOptions(); };
+$('#oSafety').oninput = e => { settings.safety = +e.target.value; saveSettings(); $('#oSafetyV').textContent = settings.safety.toFixed(1).replace('.', ',') + ' %'; };
+$('#keysReset').onclick = () => { settings.keys = Object.assign({}, DEFAULTS.keys); saveSettings(); capturing = null; buildKeyRows(); updateUI(); };
+$('#oRescan').onclick = async () => {
+  if (!S.doc) { toast('Ouvrez d’abord une partition.'); return; }
+  $('#opt').hidden = true; stopPlaying();
+  showLoading('Analyse des marges…', 0);
+  await analyse(true); computeCrop(); clearCache(); hideLoading(); relayout();
+  toast('Marges recalculées');
+};
+
+/* =====================================================================
+   Ouverture / fermeture d'une partition
+   ===================================================================== */
+async function openDoc(src, name, hashKey) {
+  await closeDoc(false);
+  showLoading('Chargement de la partition…', 0);
   try {
-    state.entries = await loadIndex();
+    if (!(await pdfReady)) throw new Error('La bibliothèque PDF.js n’a pas pu être chargée (connexion Internet requise, ou fichiers dans le dossier lib/).');
+    const task = pdfjsLib.getDocument(src);
+    task.onProgress = p => { if (p.total) showLoading(`Chargement… ${Math.round(p.loaded / p.total * 100)} %`, 0.3 * p.loaded / p.total); };
+    S.doc = await task.promise;
+    S.n = S.doc.numPages; S.name = name; S.hashKey = hashKey || '';
+    await analyse(false);
+    computeCrop();
+    document.body.classList.remove('home');
+    S.ctrl = true; S.cur = clamp(S.cur, 1, S.n);
+    hideLoading(); relayout(); saveHash();
   } catch (err) {
-    showMsg(
-      'Partitions/index.json est introuvable ou illisible.<br>' +
-      'Ajoutez des PDF dans le dossier Partitions&nbsp;: la GitHub Action ' +
-      'génère automatiquement index.json (ou créez-le à la main, voir le README).<br>' +
-      '<em>Détail&nbsp;: ' + err.message + '</em>'
-    );
-    return;
+    console.error(err);
+    S.doc = null; hideLoading(); showHome();
+    const m = $('#homeMsg'); m.className = 'err';
+    m.textContent = 'Impossible d’ouvrir cette partition : ' + (err && err.message ? err.message : err);
   }
-  if (!state.entries.length) {
-    showMsg('Aucun PDF trouvé dans le dossier Partitions.<br>' +
-      'Ajoutez des fichiers PDF&nbsp;: index.json sera régénéré automatiquement au prochain push.');
-    return;
-  }
-  buildMenu(state.entries);
-
-  const nom = decodeURIComponent(location.hash.slice(1));
-  const e = state.entries.find((x) => x.name === nom);
-  if (e) openPdf(e); else showMenu();
 }
+async function closeDoc(goHome) {
+  stopPlaying();
+  S.token++; S.gen++;
+  if (S.io) { S.io.disconnect(); S.io = null; }
+  pagesEl.replaceChildren(); sc.replaceChildren(); clearCache();
+  if (S.doc) { try { await S.doc.destroy(); } catch (e) {} }
+  S.doc = null; S.pages = []; S.info = []; S.margins = []; S.crop = null; S.hashKey = '';
+  if (goHome) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} showHome(); }
+}
+function showHome() { document.body.classList.add('home'); document.documentElement.style.setProperty('--top', '0px'); }
 
-init();
+/* =====================================================================
+   Accueil : liste lue dans Partitions/index.json
+   ===================================================================== */
+let LIST = [];
+const encPath = f => f.split('/').map(encodeURIComponent).join('/');
+function normEntry(o) {
+  if (typeof o === 'string') o = { fichier: o };
+  if (!o || typeof o !== 'object') return null;
+  const f = o.fichier || o.file || o.path || o.nom || o.name;
+  if (!f) return null;
+  const base = f.split('/').pop().replace(/\.pdf$/i, '');
+  return { fichier: f, titre: o.titre || o.title || base, taille: +o.taille || +o.size || 0, dossier: f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '' };
+}
+const fmtSize = b => b ? (b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(b / 1024)) + ' Ko') : '';
+function renderList() {
+  const q = $('#filter').value.trim().toLowerCase(), ul = $('#list'); ul.replaceChildren();
+  const items = LIST.filter(x => !q || (x.titre + ' ' + x.dossier).toLowerCase().includes(q));
+  for (const x of items) {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button'; b.className = 'item';
+    const t = document.createElement('span'); t.className = 't'; t.textContent = x.titre;
+    const m = document.createElement('span'); m.className = 'm'; m.textContent = [x.dossier, fmtSize(x.taille)].filter(Boolean).join(' · ');
+    b.append(t, m);
+    b.onclick = () => { S.cur = 1; openDoc({ url: 'Partitions/' + encPath(x.fichier) }, x.titre, x.fichier); };
+    li.append(b); ul.append(li);
+  }
+  const msg = $('#homeMsg');
+  if (LIST.length && !items.length) { msg.className = ''; msg.textContent = 'Aucune partition ne correspond à la recherche.'; }
+  else if (items.length) msg.textContent = '';
+}
+async function loadIndex() {
+  const msg = $('#homeMsg');
+  try {
+    const r = await fetch('Partitions/index.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    LIST = (Array.isArray(j) ? j : (j.fichiers || j.files || [])).map(normEntry).filter(Boolean)
+      .sort((a, b) => a.titre.localeCompare(b.titre, 'fr', { numeric: true, sensitivity: 'base' }));
+    $('#filter').hidden = LIST.length < 8;
+    if (!LIST.length) { msg.className = ''; msg.textContent = 'Aucune partition dans le dossier Partitions pour le moment.'; }
+    else renderList();
+  } catch (e) {
+    msg.className = 'err';
+    msg.textContent = 'La liste des partitions n’a pas pu être chargée (Partitions/index.json). Si vous ouvrez ce fichier directement depuis votre disque, utilisez le bouton ci-dessous.';
+  }
+}
+$('#filter').addEventListener('input', renderList);
+$('#hFile').onclick = () => $('#filePick').click();
+$('#filePick').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  S.cur = 1;
+  openDoc({ data: new Uint8Array(await f.arrayBuffer()) }, f.name.replace(/\.pdf$/i, ''), '');
+};
+
+/* =====================================================================
+   Démarrage
+   ===================================================================== */
+syncOptions(); updateUI();
+(async () => {
+  const h = new URLSearchParams(location.hash.slice(1)), f = h.get('f');
+  if (f) { S.cur = parseInt(h.get('p'), 10) || 1; openDoc({ url: 'Partitions/' + encPath(f) }, f.split('/').pop().replace(/\.pdf$/i, ''), f); }
+  await loadIndex();
+})();
+
+})();
 </script>
 </body>
 </html>
